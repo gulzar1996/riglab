@@ -84,7 +84,7 @@ Ask the designer to “Add analog gas and brake pedals and bind two paddle shift
 
 ## Build Bot
 
-Drag the blue robot by its body to move it independently. Everyone sees the current build state and validated drafts on its terminal.
+Drag the purple balloon robot by its body to move it independently. Everyone sees the current build state and validated drafts on its terminal.
 
 To edit, open the viewer with `?token=YOUR_TOKEN` before entering MR, for example `http://localhost:8080/?token=YOUR_TOKEN`. URL-encode the value if it contains special characters. On macOS, copy the local token with `pbcopy < data/owner-token` from the project directory. Riglab removes the parameter from the address bar, checks the token with POST /api/owner/check and keeps it in memory until you select **Lock** or reload. Reopen the private URL to unlock again.
 

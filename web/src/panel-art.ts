@@ -6,7 +6,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export type Action = "build" | "confirm" | "discard" | "page";
 const browserDisplay = {
   scale: 2.1,
-  font: 66,
+  font: 68,
   baseline: 93,
   spacing: 80,
   columns: 13,
@@ -28,19 +28,19 @@ export function makeBot() {
     rotor = new T.Group(),
     cap = new T.Group();
   root.add(body);
-  body.add(head, shell, cap);
+  body.add(head, shell);
   head.add(rotor);
   head.position.set(-46, 54, 0);
-  head.rotation.z = 0.095;
-  rotor.position.y = 98;
-  cap.position.set(-34, -136, 20);
+  rotor.position.y = 122;
+  shell.position.set(head.position.x, -154, 0);
+  shell.scale.setScalar(0.75);
+  shell.add(cap);
+  cap.position.z = 20;
   const paint = (color: number) =>
-    new T.MeshStandardMaterial({ color, roughness: 0.58 });
-  const blue = paint(0x2479ed),
-    sky = paint(0x67caff),
-    navy = paint(0x16418b),
-    black = paint(0x28252d),
-    mint = paint(0x61edbe),
+    new T.MeshStandardMaterial({ color, roughness: 0.53 });
+  const violet = paint(0x793ae1),
+    black = paint(0x242126),
+    lavender = paint(0xcba6ff),
     ink = paint(0x101014);
   function part(
     parent: T.Group,
@@ -68,61 +68,96 @@ export function makeBot() {
   ) {
     return part(p, new RoundedBoxGeometry(w, h, d, 4, r), m, x, y, z);
   }
-  const face = new RoundedBoxGeometry(154, 137, 104, 5, 45);
-  const stripe = new T.DataTexture(
-    new Uint8Array([103, 202, 255, 255, 36, 121, 237, 255]),
-    1,
-    2,
+  // Revolve the balloon from its narrow neck up to the crown.
+  const profile = new T.CurvePath<T.Vector2>();
+  profile.add(
+    new T.CubicBezierCurve(
+      new T.Vector2(22, -96),
+      new T.Vector2(39, -69),
+      new T.Vector2(87, -39),
+      new T.Vector2(87, 14),
+    ),
   );
-  stripe.colorSpace = T.SRGBColorSpace;
-  stripe.needsUpdate = true;
-  for (let i = 0; i < face.attributes.position.count; i++)
-    face.attributes.uv.setXY(
-      i,
-      0.5,
-      0.5 + (face.attributes.position.getY(i) + 5) / 160,
-    );
+  profile.add(
+    new T.CubicBezierCurve(
+      new T.Vector2(87, 14),
+      new T.Vector2(87, 62),
+      new T.Vector2(48, 102),
+      new T.Vector2(0, 102),
+    ),
+  );
+  const panels = canvas(512, 4);
+  panels.ctx.fillStyle = "#9566e6";
+  panels.ctx.fillRect(0, 0, 512, 4);
+  panels.ctx.fillStyle = "#fff6f1";
+  panels.ctx.fillRect(140, 0, 232, 4);
+  panels.map.wrapS = T.RepeatWrapping;
+  panels.map.repeat.x = 3;
+  panels.map.offset.x = 0.59;
   part(
     head,
-    face,
-    new T.MeshStandardMaterial({ map: stripe, roughness: 0.63 }),
+    new T.LatheGeometry(profile.getPoints(20), 64),
+    new T.MeshStandardMaterial({
+      map: panels.map,
+      color: 0xd6d6d6,
+      emissiveMap: panels.map,
+      emissive: 0xa0a0a0,
+      roughness: 0.68,
+    }),
     0,
     0,
     0,
   );
-  box(head, navy, 0, 78, 0, 21, 35, 20, 5);
+  const collar = new T.LatheGeometry(
+    [
+      [0, -9],
+      [21, -9],
+      [25, -8],
+      [27, -5],
+      [27, 5],
+      [25, 8],
+      [21, 9],
+      [0, 9],
+    ].map(([x, y]) => new T.Vector2(x, y)),
+    40,
+  );
+  part(head, collar, violet, 0, -100, 0);
+  part(head, new T.CylinderGeometry(2.4, 2.4, 80, 12), violet, 0, -145, 0);
+  part(head, new T.CylinderGeometry(13, 13, 23, 32), violet, 0, 110, 0);
   rotor.rotation.x = 0.32;
   for (let i = 0; i < 3; i++) {
     const a = (i * 2 * Math.PI) / 3;
     part(
       rotor,
-      new T.SphereGeometry(1, 20, 10).scale(64, 3, 13),
-      blue,
-      58 * Math.cos(a),
+      new T.SphereGeometry(1, 20, 10).scale(51, 4, 12),
+      violet,
+      51 * Math.cos(a),
       0,
-      -58 * Math.sin(a),
+      -51 * Math.sin(a),
     ).rotation.y = a;
   }
-  box(rotor, navy, 0, 2, 0, 22, 10, 22, 5);
-  const disc = (r: number, d: number) =>
-    new T.CylinderGeometry(r, r, d, 48).rotateX(Math.PI / 2);
-  part(head, disc(31, 9), sky, 0, -3, 54);
-  part(head, disc(26, 6), paint(0xf1fbff), 0, -3, 60);
-  const eye = box(head, ink, 0, -3, 64, 24, 24, 4, 2);
-  box(head, navy, 80, -3, 0, 32, 18, 18, 6);
+  part(
+    rotor,
+    new T.SphereGeometry(1, 24, 12).scale(14, 7, 14),
+    violet,
+    0,
+    2,
+    0,
+  );
+  part(
+    head,
+    new T.CylinderGeometry(9, 9, 38, 24).rotateZ(Math.PI / 2),
+    violet,
+    94,
+    0,
+    0,
+  );
   const terminal = new T.Group();
   head.add(terminal);
-
-  box(terminal, blue, 0, 0, 0, 140, 111, 34, 16);
-  box(terminal, ink, 0, 0, 14, 126, 97, 14, 7);
-  for (const sign of [-1, 1]) {
-    const pivotX = cap.position.x + sign * 106;
-    const arm = box(shell, blue, pivotX - sign * 40, -48, 0, 28, 154, 28, 13);
-    arm.rotation.z = sign * Math.atan2(40, 50);
-    box(shell, blue, pivotX, -130, 0, 36, 98, 62, 16);
-  }
-  box(shell, black, -34, -136, 0, 202, 119, 53, 25);
-  box(cap, mint, 0, 0, 14, 166, 88, 41, 17);
+  box(terminal, violet, 0, 0, 0, 140, 105, 34, 15);
+  box(terminal, black, 0, 0, 14, 126, 94, 14, 7);
+  box(shell, black, 0, 0, 0, 202, 119, 53, 25);
+  box(cap, lavender, 0, 0, 14, 174, 88, 41, 17);
   function canvas(w: number, h: number) {
     const c = document.createElement("canvas");
     c.width = w;
@@ -139,7 +174,7 @@ export function makeBot() {
   label.ctx.fillText("BUILD", 330, 165, 635);
   part(
     cap,
-    new T.PlaneGeometry(142, 45),
+    new T.PlaneGeometry(142, 50),
     new T.MeshBasicMaterial({ map: label.map, transparent: true }),
     0,
     0,
@@ -183,9 +218,9 @@ export function makeBot() {
     21.2,
   );
   // Batch fixed parts per material, keeping joints and animated pieces independent.
-  for (const group of [shell, rotor]) {
+  for (const group of [head, rotor]) {
     const pieces = group.children.filter(
-      (m): m is T.Mesh => m instanceof T.Mesh && m.material === blue,
+      (m): m is T.Mesh => m instanceof T.Mesh && m.material === violet,
     );
     if (pieces.length < 2) continue;
     const gs = pieces.map((m) => {
@@ -193,7 +228,7 @@ export function makeBot() {
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
       return g.applyMatrix4(m.matrix);
     });
-    part(group, mergeGeometries(gs), blue, 0, 0, 0);
+    part(group, mergeGeometries(gs), violet, 0, 0, 0);
     group.remove(...pieces);
     for (const m of pieces) m.geometry.dispose();
     for (const g of gs) g.dispose();
@@ -216,8 +251,8 @@ export function makeBot() {
     const { scale } = display;
     // Keep the left edge attached to the head and the bottom clear of the hand.
     terminal.position.set(
-      85 + 70 * scale,
-      12 + 55.5 * (scale - browserDisplay.scale),
+      97 + 70 * scale,
+      18 + 52.5 * (scale - browserDisplay.scale),
       0,
     );
     terminal.scale.set(scale, scale, 1);
@@ -245,8 +280,8 @@ export function makeBot() {
         (result === "completed" && age < 650
           ? 10 * Math.sin((age * Math.PI) / 650)
           : 0);
-    head.rotation.z = result === "failed" ? -0.13 : 0.095;
-    head.position.y = 54 - press * 5;
+    terminal.rotation.z = result === "failed" ? -0.13 : 0.095;
+
     cap.position.z = 20 - press * 14;
     if (reviewing) {
       for (const action of ["confirm", "discard"] as const) {
@@ -265,22 +300,25 @@ export function makeBot() {
           );
       }
     }
-    mint.color.setHex(
-      held ? 0x33c69b : hover ? 0xa2ffe3 : busy ? 0x76ad9e : 0x61edbe,
+    lavender.color.setHex(
+      held
+        ? 0x9b70df
+        : hover === "build"
+          ? 0xe7d5ff
+          : busy
+            ? 0xa38dbd
+            : 0xcba6ff,
     );
-    eye.scale.y = !reduced && t % 4.6 < 0.11 ? 0.09 : 1;
-    eye.position.x = busy ? 9 : 0;
-    eye.position.y = held || hover ? -11 : -3;
     const content =
       lines.join("\n") +
       (!reviewing && (reduced || ms % 1000 < 600) ? " ▮" : "");
     if (content === last) return;
     last = content;
-    ctx.fillStyle = "#121516";
+    ctx.fillStyle = "#100f11";
     ctx.fillRect(0, 0, 576, 432);
-    ctx.fillStyle = "#78ffca";
+    ctx.fillStyle = "#d8baff";
     ctx.fillRect(12, 10, 552, 6);
-    ctx.font = `bold ${display.font}px monospace`;
+    ctx.font = `bold ${display.font}px Menlo, Consolas, monospace`;
     content
       .split("\n")
       .forEach((line, i) =>

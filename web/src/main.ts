@@ -590,6 +590,7 @@ async function start() {
         animation instanceof CSSAnimation &&
         animation.animationName === "preview-in",
     );
+  if (previewIn) designer.enterAfter(previewIn);
   updateEntrance();
   connect();
   if (autoEnter && supported && !world.session) launch(true);

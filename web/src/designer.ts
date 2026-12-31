@@ -403,6 +403,17 @@ export class Designer {
     if (step && this.history.at(-1) !== step)
       this.history = [...this.history.slice(-2), step];
   }
+  private flight?: Animation;
+  enterAfter(preview: Animation) {
+    // Use the preview's animation timeline as a clock for the 3D transform.
+    this.flight = $("view").animate([], {
+      id: "designer-in",
+      delay: Number(preview.effect!.getComputedTiming().endTime),
+      duration: 1100,
+      fill: "backwards",
+    });
+    this.layout();
+  }
   private center = new T.Vector2();
   private layout() {
     const root = this.bot.root;
@@ -413,21 +424,27 @@ export class Designer {
         (innerWidth < 751 && innerHeight > innerWidth ? 0.22 : 0.47),
       innerWidth * 0.48,
     );
-    // The terminal extends farther right than the robot's left arm.
-    const right = height * 0.88;
-    const x = T.MathUtils.clamp(
+    // The terminal extends farther right than the balloon and rotor extend left.
+    const right = height * 0.925;
+    let x = T.MathUtils.clamp(
       this.pos?.x ?? innerWidth - right - 12,
-      height * 0.5,
+      height * 0.41,
       innerWidth - right,
     );
-    const y = T.MathUtils.clamp(
+    let y = T.MathUtils.clamp(
       this.pos?.y ??
         (innerWidth < 751 && innerHeight > innerWidth
           ? Math.max(innerHeight * 0.245, 110 + height * 0.45)
           : innerHeight * 0.56),
-      height * 0.52,
-      innerHeight - height * 0.52,
+      height * 0.55,
+      innerHeight - height * 0.54,
     );
+    const progress = this.flight?.effect?.getComputedTiming().progress ?? 1;
+    if (progress === 1) this.flight = undefined;
+    // Sweep in from beyond the right edge, dip, then climb and brake.
+    const remaining = (1 - progress) ** 1.6;
+    x += (innerWidth + height * 0.43 - x) * remaining ** 1.4;
+    y += height * remaining * (0.23 + 1.25 * (1 - remaining));
     this.center.set(x, y);
     const z = 0.09;
     this.pixel =
@@ -442,7 +459,13 @@ export class Designer {
         ),
       );
     root.scale.setScalar((this.pixel * height) / 400);
-    root.rotation.set(-0.06, -0.12, 0);
+    // Tilt toward the camera above center so the rotor stays visible in portrait.
+    const pitch = Math.atan2((innerHeight / 2 - y) * this.pixel, z);
+    root.rotation.set(
+      Math.max(-0.06, pitch),
+      -0.12,
+      -0.1 * Math.sin(progress * Math.PI),
+    );
   }
   draw(ms: number) {
     if (!this.xr) this.layout();
@@ -511,6 +534,8 @@ export class Designer {
     );
   }
   session(active: boolean) {
+    this.flight?.cancel();
+    this.flight = undefined;
     this.cancel();
     this.xr = active;
     this.bot.setXR(active);
@@ -527,6 +552,7 @@ export class Designer {
     return x < 0 ? "confirm" : "discard";
   }
   private hit(ray: T.Ray) {
+    if (this.flight) return;
     this.bot.root.updateWorldMatrix(true, true);
     const rc = new T.Raycaster(ray.origin, ray.direction);
     const h = rc.intersectObject(this.bot.body)[0];

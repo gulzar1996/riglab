@@ -82,8 +82,8 @@ window.SpeechRecognition=class {
   await p.waitForSelector("#status.online");
   const intro = await p.locator("main.ready").evaluate(async (main) => {
     const animations = main.getAnimations({ subtree: true });
-    const timings = animations.map(({ effect }) => ({
-      target: effect.target.id || effect.target.tagName,
+    const timings = animations.map(({ effect, id }) => ({
+      target: id || effect.target.id || effect.target.tagName,
       delay: effect.getComputedTiming().delay,
       end: effect.getComputedTiming().endTime,
     }));
@@ -92,10 +92,11 @@ window.SpeechRecognition=class {
   });
   assert.deepEqual(
     intro.map((a) => a.target),
-    ["H1", "DIV", "view"],
+    ["H1", "DIV", "view", "designer-in"],
   );
   assert.ok(intro[0].delay < intro[1].delay);
   assert.ok(intro[1].end <= intro[2].delay);
+  assert.equal(intro[2].end, intro[3].delay);
   const slider = p.locator("#sensitivity");
   assert.ok(await slider.isHidden());
   assert.equal(
@@ -176,6 +177,9 @@ window.SpeechRecognition=class {
     assert.equal(p.url(), base + "/");
   }
   await unlock();
+  await p.locator("#view").evaluate(async (view) => {
+    await Promise.all(view.getAnimations().map((a) => a.finished));
+  });
   await p.mouse.move(842, 535);
   await p.mouse.down();
   await p.waitForFunction(() => window.recording);
