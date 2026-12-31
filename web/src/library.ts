@@ -403,7 +403,7 @@ export class Library {
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
         const canDelete = active && !active.protected;
-        const arrow = showSettings && !xr ? 32 : 42;
+        const arrow = !xr && (showSettings || canDelete) ? 32 : 42;
         const right = showSettings ? 306 : 358;
         const nextX = right - (canDelete ? 44 : 0) - arrow;
         const prevX = xr ? 2 : nextX - 64 - arrow;
@@ -492,7 +492,16 @@ export class Library {
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#111";
         ctx.textAlign = "center";
-        ctx.fillText(title, (nameX + nameEnd) / 2, 27, nameEnd - nameX - 4);
+        // Canvas maxWidth squeezes glyphs horizontally. Fit the title uniformly.
+        const fit = Math.min(
+          1,
+          (nameEnd - nameX - 4) / ctx.measureText(title).width,
+        );
+        ctx.save();
+        ctx.translate((nameX + nameEnd) / 2, 27);
+        ctx.scale(fit, fit);
+        ctx.fillText(title, 0, 0);
+        ctx.restore();
         ctx.fillText(subtitle, nextX - 32, 27, 62);
         ctx.fillStyle = "#dedede";
         ctx.fillRect(xr ? nameEnd : prevX, 17, 0.8, 18);

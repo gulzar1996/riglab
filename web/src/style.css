@@ -55,14 +55,19 @@ h2 {
   position: absolute;
   top: max(56px, 6dvh);
   inset-inline: 0;
-  width: 96vw;
+  width: max-content;
+  max-width: 96vw;
   margin: 0 auto;
   text-align: center;
 }
 .description {
-  width: min(100%, 48em);
+  /* Let the headline determine the shared column width. */
+  contain: inline-size;
   margin: clamp(6px, 1.5dvh, 18px) auto 0;
-  font-size: clamp(13px, 2dvh, 16px);
+  font-size: clamp(14px, 2.125dvh, 17px);
+  line-height: 1.55;
+  word-spacing: 0.1em;
+  text-align: left;
   text-wrap: pretty;
 }
 .example {
@@ -74,6 +79,7 @@ h2 {
   width: 1.65em;
   height: 1.65em;
   margin-inline: 0.15em 0.32em;
+  margin-block: -0.3em;
   vertical-align: middle;
   background: url("./controllers.webp") left center / 300% 100% no-repeat;
 }
@@ -90,9 +96,9 @@ h2 {
   }
 }
 .description p {
-  margin: 0.35em 0 0;
+  margin: 0;
   font-size: inherit;
-  line-height: 1.3;
+  line-height: inherit;
 }
 h1 {
   font-size: min(5dvh, 4.85vw, 58px);
@@ -102,7 +108,7 @@ h1 span {
 }
 @media (max-width: 750px) and (orientation: portrait) {
   .description {
-    font-size: 13px;
+    font-size: 14px;
     margin-top: 6px;
   }
   h1 {
@@ -114,11 +120,13 @@ h1 span {
     display: inline;
   }
   .description {
-    width: min(100%, 56em);
-    line-height: 1.25;
+    line-height: 1.35;
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
+  .description {
+    font-size: 13px;
+  }
   h1 span {
     display: inline;
   }
