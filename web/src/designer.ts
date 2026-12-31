@@ -409,11 +409,12 @@ export class Designer {
         (innerWidth < 751 && innerHeight > innerWidth ? 0.22 : 0.47),
       innerWidth * 0.48,
     );
-    const w = height * 0.5;
+    // The terminal extends farther right than the robot's left arm.
+    const right = height * 0.66;
     const x = T.MathUtils.clamp(
-      this.pos?.x ?? innerWidth - w - 12,
-      w,
-      innerWidth - w,
+      this.pos?.x ?? innerWidth - right - 12,
+      height * 0.5,
+      innerWidth - right,
     );
     const y = T.MathUtils.clamp(
       this.pos?.y ??

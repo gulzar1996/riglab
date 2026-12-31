@@ -113,7 +113,7 @@ window.SpeechRecognition=class {
     assert.equal(p.url(), base + "/");
   }
   await unlock();
-  await p.mouse.move(922, 545);
+  await p.mouse.move(876, 545);
   await p.mouse.down();
   await p.waitForFunction(() => window.recording);
   await p.evaluate(() => window.dispatchEvent(new Event("blur")));

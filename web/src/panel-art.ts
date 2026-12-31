@@ -94,8 +94,12 @@ export function makeBot() {
   part(head, disc(26, 6), paint(0xfff7e7), 0, -3, 60);
   const eye = box(head, ink, 0, -3, 64, 24, 24, 4, 2);
   box(head, rust, 80, -3, 0, 32, 18, 18, 6);
-  box(head, orange, 155, -3, 0, 140, 111, 34, 16);
-  box(head, ink, 155, -3, 14, 126, 97, 14, 7);
+  const terminal = new T.Group();
+  head.add(terminal);
+  terminal.position.set(190, -3, 0);
+  terminal.scale.set(1.5, 1.5, 1);
+  box(terminal, orange, 0, 0, 0, 140, 111, 34, 16);
+  box(terminal, ink, 0, 0, 14, 126, 97, 14, 7);
   for (const sign of [-1, 1]) {
     const pivotX = cap.position.x + sign * 106;
     const arm = box(shell, orange, pivotX - sign * 40, -48, 0, 28, 154, 28, 13);
@@ -158,11 +162,11 @@ export function makeBot() {
   }
   const { ctx, map } = canvas(576, 432);
   const screen = part(
-    head,
+    terminal,
     new T.PlaneGeometry(114, 85),
     new T.MeshBasicMaterial({ map, toneMapped: false }),
-    155,
-    -3,
+    0,
+    0,
     21.2,
   );
   // Batch fixed parts per material, keeping joints and animated pieces independent.
