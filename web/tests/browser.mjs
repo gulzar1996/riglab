@@ -81,9 +81,11 @@ device.installRuntime({forceInstall:true})
   await p.click("#fold");
   await p.fill("#brief", "Change to a flight stic");
   await p.click("#owner");
+  assert.ok((await p.innerText("#access")).includes("make sprite-copy-token"));
   await p.fill("#unlock input", "invalid");
   await p.click("#unlock button");
   await p.waitForSelector("#unlock [role=alert]:not(:empty)");
+  assert.match(await p.innerText("#unlock [role=alert]"), /Token rejected/);
   await p.fill("#unlock input", "test-only");
   await p.click("#unlock button");
   await p.waitForSelector("#owner[title='Lock designer']");

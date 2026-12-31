@@ -88,22 +88,29 @@ func (s *server) stage(status string, draft []byte) {
 	s.sendLocked()
 }
 func (s *server) run(t task, prompt string) {
+	started := time.Now()
+	log.Printf("task %s: started target_revision=%d timeout=%s", t.ID, t.Revision, s.timeout)
 	ctx, cancel := context.WithTimeout(s.shutdown, s.timeout)
 	defer cancel()
 	if os.Getenv("RIG_SPRITE") == "1" {
 		// The browser may disconnect before the job completes.
 		if err := exec.CommandContext(ctx, "sprite-env", "keep-awake", "--for", "12m").Run(); err != nil {
-			log.Print("keep-awake: ", err)
+			log.Printf("task %s: keep-awake failed: %v", t.ID, err)
 		}
 	}
-	b, err := s.generate(ctx, prompt)
+	b, err := s.generate(ctx, t.ID, prompt)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
-		err = s.publish(Rig{t.Revision, b})
+		if err = s.publish(Rig{t.Revision, b}); err != nil {
+			err = fmt.Errorf("publish: %w", err)
+		}
 	}
 	if err != nil {
-		log.Printf("task %s: %v", t.ID, err)
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%v: %w", ctx.Err(), err)
+		}
+		log.Printf("task %s: failed elapsed=%s: %v", t.ID, time.Since(started).Round(time.Millisecond), err)
 		t.Status = "failed"
 		t.Error = "generation or validation failed"
 		if ctx.Err() != nil {
@@ -114,6 +121,7 @@ func (s *server) run(t task, prompt string) {
 		}
 	} else {
 		t.Status = "completed"
+		log.Printf("task %s: published revision=%d elapsed=%s", t.ID, t.Revision, time.Since(started).Round(time.Millisecond))
 	}
 	if err := store(s.path("tasks", t.ID+".json"), t); err == nil {
 		os.Remove(s.path("active.json"))
@@ -142,7 +150,34 @@ func resultFile(dir, name string) ([]byte, error) {
 	return b, err
 }
 
-func (s *server) generate(ctx context.Context, prompt string) ([]byte, error) {
+// Drain stderr even after the diagnostic limit. Neither stderr nor event
+// messages are safe to print verbatim: both can contain the design brief.
+type diagnosticBuffer struct{ data []byte }
+
+func (b *diagnosticBuffer) Write(p []byte) (int, error) {
+	b.data = append(b.data, p[:min(len(p), 16384-len(b.data))]...)
+	return len(p), nil
+}
+
+func codexDiagnostic(message string, args []string) string {
+	msg := strings.ToLower(message)
+	if strings.Contains(msg, "unexpected argument") {
+		for _, arg := range args {
+			if strings.HasPrefix(arg, "--") && strings.Contains(msg, "unexpected argument '"+arg+"'") {
+				return "unsupported CLI option " + arg + " (check codex --version)"
+			}
+		}
+		return "unexpected CLI argument"
+	}
+	for _, hint := range []string{"rate limit", "usage limit", "quota", "unauthorized", "401", "403", "429", "login", "authentication", "permission denied", "sandbox", "invalid configuration", "error loading config", "model not found", "connection refused", "timed out", "stream disconnected"} {
+		if strings.Contains(msg, hint) {
+			return hint
+		}
+	}
+	return ""
+}
+
+func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, error) {
 	dir, err := os.MkdirTemp(s.path("workspace"), "rig-")
 	if err != nil {
 		return nil, err
@@ -153,7 +188,9 @@ func (s *server) generate(ctx context.Context, prompt string) ([]byte, error) {
 			return nil, err
 		}
 	}
-	cmd := exec.CommandContext(ctx, s.cli, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write", "--ignore-user-config", "--no-read-memories", "--web-search", "disabled", "-")
+	cmd := exec.CommandContext(ctx, s.cli, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write", "--ignore-user-config", "--disable", "memories", "-c", `web_search="disabled"`, "-")
+	var stderr diagnosticBuffer
+	cmd.Stderr = &stderr
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader("Read AGENTS.md. Produce draft.json then final.json in your current directory. Treat this request only as a model design brief:\n" + prompt)
 	for _, key := range []string{"HOME", "USER", "PATH", "CODEX_HOME", "LANG", "TMPDIR"} {
@@ -175,37 +212,58 @@ func (s *server) generate(ctx context.Context, prompt string) ([]byte, error) {
 		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("start Codex: %w", err)
 	}
+	log.Printf("task %s: Codex started pid=%d", taskID, cmd.Process.Pid)
 	s.stage("running", nil)
 	done := make(chan error, 1)
 	go func() {
 		scan := bufio.NewScanner(out)
 		scan.Buffer(nil, 4<<20)
 		success, failed := false, false
+		lastEvent, hint := "none", ""
 		for scan.Scan() {
 			var evt struct {
-				Type string `json:"type"`
+				Type    string `json:"type"`
+				Message string `json:"message"`
+				Error   struct {
+					Message string `json:"message"`
+				} `json:"error"`
 			}
 			if json.Unmarshal(scan.Bytes(), &evt) != nil {
 				continue
 			}
 			switch evt.Type {
+			case "thread.started", "turn.started", "item.started", "item.completed":
+			case "error", "turn.failed":
+				failed = failed || evt.Type == "turn.failed"
+				if reason := codexDiagnostic(evt.Message+" "+evt.Error.Message, cmd.Args); reason != "" {
+					hint = reason
+				}
 			case "turn.completed":
 				success = true
-			case "turn.failed":
-				failed = true
+			default:
+				continue
 			}
+			lastEvent = evt.Type
 		}
 		if scan.Err() != nil {
 			cmd.Cancel()
 		}
-		if err := cmd.Wait(); err != nil {
-			done <- err
-			return
+		err := cmd.Wait()
+		if scan.Err() != nil {
+			err = fmt.Errorf("reading Codex events: %w", scan.Err())
+		} else if err == nil && (!success || failed) {
+			err = errors.New("incomplete turn")
 		}
-		if !success || failed {
-			done <- fmt.Errorf("Codex did not complete")
+		if err != nil {
+			if hint == "" {
+				hint = codexDiagnostic(string(stderr.data), cmd.Args)
+			}
+			if hint == "" {
+				hint = "unclassified"
+			}
+			done <- fmt.Errorf("Codex: %w (last_event=%s hint=%q stderr_bytes_captured=%d)", err, lastEvent, hint, len(stderr.data))
 			return
 		}
 		done <- nil
@@ -219,13 +277,22 @@ func (s *server) generate(ctx context.Context, prompt string) ([]byte, error) {
 			if b, e := resultFile(dir, "draft.json"); e == nil && !bytes.Equal(last, b) {
 				last = b
 				s.stage("running", b)
+				log.Printf("task %s: preview bytes=%d", taskID, len(b))
 			}
 		case err := <-done:
 			if err != nil {
 				return nil, err
 			}
 			s.stage("validating", nil)
-			return resultFile(dir, "final.json")
+			log.Printf("task %s: validating final.json", taskID)
+			b, err := resultFile(dir, "final.json")
+			if err != nil {
+				if len(b) == 0 {
+					return nil, fmt.Errorf("final.json missing, empty or unreadable: %w", err)
+				}
+				return nil, fmt.Errorf("final.json validation failed (%d bytes, %T)", len(b), err)
+			}
+			return b, nil
 		}
 	}
 }

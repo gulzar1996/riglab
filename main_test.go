@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -235,5 +237,47 @@ func TestStartupInApplicationSupport(t *testing.T) {
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("startup: %v: %s", err, out)
+	}
+}
+
+func TestWorkerDiagnostics(t *testing.T) {
+	t.Setenv("RIG_SPRITE", "0")
+	for _, tc := range []struct{ name, script, want string }{
+		{"option", `echo "error: unexpected argument '--ephemeral' found" >&2
+cat >&2
+exit 2`, `exit status 2 (last_event=none hint="unsupported CLI option --ephemeral`},
+		{"turn", `echo '{"type":"turn.failed","error":{"message":"rate limit private-data"}}'
+exit 1`, `last_event=turn.failed hint="rate limit"`},
+		{"unknown", `echo 'private-data' >&2
+head -c 100000 /dev/zero >&2
+exit 1`, `hint="unclassified" stderr_bytes_captured=16384`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := testServer(t)
+			s.cli = s.path("mock")
+			script := `#!/bin/sh
+case "$*" in
+ *'--sandbox workspace-write --ignore-user-config --disable memories -c web_search="disabled" -') ;;
+ *) exit 99 ;;
+esac
+` + tc.script
+			if err := os.WriteFile(s.cli, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			prev := log.Writer()
+			log.SetOutput(&logs)
+			defer log.SetOutput(prev)
+			job := task{id(), "queued", 2, ""}
+			s.run(job, "private-data")
+			got := logs.String()
+			if !strings.Contains(got, job.ID+": failed elapsed=") || !strings.Contains(got, tc.want) || strings.Contains(got, "private-data") {
+				t.Errorf("unexpected diagnostics: %s", got)
+			}
+			b, err := os.ReadFile(s.path("tasks", job.ID+".json"))
+			if err != nil || !bytes.Contains(b, []byte("generation or validation failed")) || bytes.Contains(b, []byte("hint=")) {
+				t.Fatal("unexpected task record", err)
+			}
+		})
 	}
 }

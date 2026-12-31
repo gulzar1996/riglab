@@ -147,7 +147,13 @@ export class Designer {
       button.disabled = true;
       try {
         const res = await this.request("/api/owner/check", token);
-        if (!res.ok) throw Error();
+        if (res.status !== 204) {
+          this.access.querySelector("[role=alert]")!.textContent =
+            res.status === 401
+              ? "Token rejected. Check that you copied the token for this server."
+              : `Owner check failed (HTTP ${res.status}).`;
+          return;
+        }
         if (!this.access.open) return;
         input.value = "";
         this.message = "";
@@ -158,7 +164,7 @@ export class Designer {
         if (send) void this.run();
       } catch {
         this.access.querySelector("[role=alert]")!.textContent =
-          "Unable to unlock. Check the token and connection.";
+          "Could not reach the server. Check your connection and try again.";
       } finally {
         button.disabled = false;
       }

@@ -7,7 +7,27 @@ base=/home/sprite/gaming-rig
 remote() { fly sprites exec -o "$org" -s "$name" --no-port-forward -- "$@"; }
 checkpoint() { fly sprites checkpoint create -o "$org" -s "$name" --comment 'Riglab before update'; }
 
+codex_login() {
+  fly sprites exec -o "$org" -s "$name" --no-port-forward --tty -- sh -ec '
+    export PATH="$HOME/.local/node_modules/.bin:$PATH"
+    if ! codex login status >/dev/null 2>&1; then
+      codex login --device-auth
+      codex login status >/dev/null 2>&1
+    fi
+    echo "Codex is signed in on this Sprite."'
+}
+
 case "$1" in
+login)
+  remote test -f "$base/.riglab"
+  codex_login
+  ;;
+copy-token)
+  token=$(remote cat "$base/owner-token")
+  test -n "$token" || { echo "Sprite owner token is empty." >&2; exit 1; }
+  printf '%s' "$token" | pbcopy
+  echo "Copied the owner token for $name to the clipboard."
+  ;;
 setup)
   fly auth whoami >/dev/null
   names=$(fly sprites list -o "$org" --quiet)
@@ -22,9 +42,7 @@ setup)
     test -s "$1/owner-token" || openssl rand -hex 32 > "$1/owner-token"
     command -v codex >/dev/null || npm install --prefix "$HOME/.local" @openai/codex@0.180.0
   ' sh "$base"
-  fly sprites exec -o "$org" -s "$name" --tty -- sh -ec '
-    export PATH="$HOME/.local/node_modules/.bin:$PATH"
-    codex login status || codex login --device-auth'
+  codex_login
   ;;
 deploy)
   remote test -f "$base/.riglab"

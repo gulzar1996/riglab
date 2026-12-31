@@ -119,14 +119,18 @@ make sprite-setup
 make sprite-deploy
 ```
 
-Complete the separate [Codex device login](https://developers.openai.com/codex/auth/) when prompted during setup. If needed, enable device code login in ChatGPT security settings. The scripts never copy your local login. The deploy target builds a Linux AMD64 binary, checkpoints the Sprite, uploads the binary and launch script, registers the http service on port 8080, checks local health and makes the URL public. Record the printed URL as BASE. The owner token is generated on the Sprite. Retrieve it into a private shell variable.
+Complete the separate [Codex device login](https://developers.openai.com/codex/auth/) when prompted during setup. If needed, enable device code login in ChatGPT security settings. The scripts never copy your local login. The deploy target builds a Linux AMD64 binary, checkpoints the Sprite, uploads the binary and launch script, registers the http service on port 8080, checks local health and makes the URL public. Record the printed URL as BASE. The Sprite generates its own owner token, separate from the local server’s `data/owner-token`. For browser access, run `make sprite-copy-token` on your Mac in the project directory with the same `FLY_ORG` and `SPRITE_NAME` used for deployment. Paste into **Owner access** on the matching Sprite URL, then clear the clipboard with `pbcopy < /dev/null`.
+
+For the task API, retrieve the Sprite token into a private shell variable.
 
 ```sh
 TOKEN=$(fly sprites exec -o "${FLY_ORG:-personal}" -s "${SPRITE_NAME:-byo-gaming-rig}" -- cat /home/sprite/gaming-rig/owner-token)
 curl -fsS "$BASE/health"
 ```
 
-Use `make sprite-logs` and `make sprite-checkpoint` for operations. The active WebSocket keeps the Sprite awake. Each job also requests a 12-minute hold so disconnection does not suspend generation. Limit URL distribution if you need to control resource usage. Subsequent application deployments preserve /home/sprite/gaming-rig/data. Deploy between jobs. Treat checkpoints as sensitive because they can include authentication state.
+If a task fails with `hint="unauthorized"`, run `make sprite-login` in the project directory on your Mac. Complete the device sign-in for Codex on the Sprite, then resubmit the prompt. No deployment or restart is needed. The browser owner token only authorizes access to Riglab.
+
+Use `make sprite-logs` and `make sprite-checkpoint` for operations. Service logs include the Codex version at startup, task IDs, elapsed time, previews, validation, and publication. On CLI failure, check the last event and diagnostic hint. Raw CLI output is omitted because it can include private data. The active WebSocket keeps the Sprite awake. Each job also requests a 12-minute hold so disconnection does not suspend generation. Limit URL distribution if you need to control resource usage. Subsequent application deployments preserve /home/sprite/gaming-rig/data. Deploy between jobs. Treat checkpoints as sensitive because they can include authentication state.
 
 ## Verification
 

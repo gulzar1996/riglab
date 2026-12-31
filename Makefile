@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: dev web build linux run test browser-test sprite-setup sprite-deploy sprite-logs sprite-checkpoint
+.PHONY: dev web build linux run test browser-test sprite-copy-token sprite-login sprite-setup sprite-deploy sprite-logs sprite-checkpoint
 dev: build
 	@$(MAKE) run
 
@@ -21,6 +21,10 @@ test: build
 	cd web && npm test
 browser-test: build
 	cd web && node tests/browser.mjs
+sprite-copy-token:
+	@sh scripts/sprite.sh copy-token
+sprite-login:
+	@sh scripts/sprite.sh login
 sprite-setup:
 	sh scripts/sprite.sh setup
 sprite-deploy: linux
