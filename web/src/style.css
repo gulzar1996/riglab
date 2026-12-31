@@ -63,7 +63,6 @@ body {
   height: 1lh;
   transform-origin: left;
 }
-h1,
 h2 {
   font:
     normal 42px/1 "Times New Roman",
@@ -128,7 +127,11 @@ h2 {
   line-height: inherit;
 }
 h1 {
+  margin: 0;
   font-size: min(5dvh, 4.85vw, 58px);
+  line-height: 1.04;
+  font-weight: 500;
+  letter-spacing: -0.06em;
 }
 h1 span {
   display: block;
@@ -154,7 +157,7 @@ h1 span {
   .description {
     font-size: 13px;
     line-height: 1.3;
-    margin-top: 6px;
+    margin-top: 5px;
     overflow-y: auto;
     max-height: max(1lh, var(--copy-space));
     max-height: max(1lh, round(down, var(--copy-space), 1lh));
@@ -168,7 +171,7 @@ h1 span {
     top: 48px;
     --title-size: min(4.85vw, 21px);
     /* The robot starts about a quarter of the way down the screen. */
-    --copy-space: calc(25dvh - 54px - 2 * var(--title-size));
+    --copy-space: calc(25dvh - 53px - 2.08 * var(--title-size));
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
@@ -178,7 +181,7 @@ h1 span {
   #intro {
     top: 40px;
     --title-size: min(5dvh, 2.7vw);
-    --copy-space: calc(35dvh - 46px - var(--title-size));
+    --copy-space: calc(35dvh - 45px - 1.04 * var(--title-size));
   }
 }
 #view {
