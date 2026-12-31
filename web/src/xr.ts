@@ -1,6 +1,6 @@
 import * as T from "three";
 import { delta } from "./motion.ts";
-import type { Rig } from "./model.ts";
+import type { Rig, Control } from "./model.ts";
 
 const V = T.Vector3,
   Q = T.Quaternion;
@@ -198,11 +198,24 @@ function sample(
 }
 
 export class Controls {
+  trackingLost = false;
+  presses = new Map<XRInputSource, { c: Control; y: number }>();
+  release(source: XRInputSource) {
+    const press = this.presses.get(source);
+    if (press) press.c.value = 0;
+    this.presses.delete(source);
+    this.down.delete(source);
+    this.grips.delete(source);
+  }
+  clearInput() {
+    for (const source of this.down) this.release(source);
+    this.move = undefined;
+  }
   grips = new Map<XRInputSource, T.Vector3>();
   down = new Set<XRInputSource>();
   move?: Move;
   get busy() {
-    return !!this.move || !!this.grips.size;
+    return !!this.move || !!this.grips.size || !!this.presses.size;
   }
   placement: Placement;
   constructor(
@@ -214,7 +227,7 @@ export class Controls {
   }
   reset() {
     this.placement.reset();
-    this.grips.clear();
+    this.clearInput();
     this.down.clear();
     this.move = undefined;
   }
@@ -228,6 +241,7 @@ export class Controls {
     if (!view) return;
     const { root, handle, placement } = this;
     if (!this.busy) placement.update(frame, space, view);
+    this.trackingLost = false;
     const seen = new Set<XRInputSource>();
     let dx = 0,
       dy = 0,
@@ -236,9 +250,9 @@ export class Controls {
     for (const source of frame.session.inputSources) {
       if (consumed?.has(source)) continue;
       const s = sample(frame, space, source, this.down.has(source));
+      if (!s && this.grips.has(source)) this.trackingLost = true;
       if (!s?.down) {
-        this.down.delete(source);
-        this.grips.delete(source);
+        this.release(source);
       }
       if (!s) continue;
       seen.add(source);
@@ -270,6 +284,31 @@ export class Controls {
         }
         continue;
       }
+      if (fresh) {
+        let distance = 0.024,
+          selected: Control | undefined;
+        for (const c of rig.controls) {
+          if (Array.from(this.presses.values()).some((p) => p.c === c))
+            continue;
+          const p = c.mesh.worldToLocal(s.p.clone());
+          if (!c.mesh.geometry.boundingBox)
+            c.mesh.geometry.computeBoundingBox();
+          const d = c.mesh.geometry.boundingBox!.distanceToPoint(p) / 1000;
+          if (d < distance) {
+            distance = d;
+            selected = c;
+          }
+        }
+        if (selected) this.presses.set(source, { c: selected, y: hand.y });
+      }
+      const press = this.presses.get(source);
+      if (press) {
+        press.c.value =
+          press.c.kind === "button"
+            ? 1
+            : Math.min(1, Math.max(0, (press.y - hand.y) / 0.07));
+        continue;
+      }
       const offset = rig.joint.position.clone().multiplyScalar(0.001);
       const point = hand.sub(offset).applyQuaternion(rig.rest.clone().invert());
       const old = this.grips.get(source);
@@ -295,8 +334,8 @@ export class Controls {
     }
     for (const source of this.down)
       if (!seen.has(source)) {
-        this.down.delete(source);
-        this.grips.delete(source);
+        if (this.grips.has(source)) this.trackingLost = true;
+        this.release(source);
       }
     if (this.move && !this.down.has(this.move.source)) {
       placement.save(frame, space, view);

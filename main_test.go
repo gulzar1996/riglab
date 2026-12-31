@@ -210,3 +210,12 @@ func TestInterruptedJob(t *testing.T) {
 		t.Fatal(string(b), e)
 	}
 }
+
+func TestRigBindings(t *testing.T) {
+	seed := string(bundled("models/default.json"))
+	for _, change := range [][2]string{{`"id":"A"`, `"id":"B"`}, {`"button":0`, `"button":17`}, {`"kind":"button"`, `"kind":"pedal"`}, {`"id":"A"`, `"id":"A","grip":true`}} {
+		if validate([]byte(strings.Replace(seed, change[0], change[1], 1))) == nil {
+			t.Error(change)
+		}
+	}
+}

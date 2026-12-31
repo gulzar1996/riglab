@@ -1,3 +1,4 @@
+import { Sender, quest, monitor, empty, samplePad } from "./pad.ts";
 import { World, ReferenceSpaceType, SessionMode } from "@iwsdk/core";
 import * as T from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -17,11 +18,19 @@ type Snapshot = {
 };
 
 async function start() {
+  document.body.classList.toggle("quest", quest);
+  const supported = await navigator.xr
+    ?.isSessionSupported("immersive-ar")
+    .catch(() => false);
+  const sender = new Sender(),
+    live = monitor();
+  let buttons = empty();
+  let message = "";
   const world = await World.create(el("view"), {
     xr: {
       sessionMode: SessionMode.ImmersiveAR,
       referenceSpace: ReferenceSpaceType.LocalFloor,
-      offer: "none",
+      offer: quest && supported ? "once" : "none",
       features: { handTracking: true, anchors: true },
     },
     features: { spatialUI: false },
@@ -57,7 +66,10 @@ async function start() {
     new T.CapsuleGeometry(0.006, 0.078, 8, 24).rotateZ(Math.PI / 2),
     new T.MeshBasicMaterial({ color: 0xcccccc }),
   );
-  const notice = new T.Mesh(new T.PlaneGeometry(0.21, 0.036), lettering(""));
+  const notice = new T.Mesh(
+    new T.PlaneGeometry(0.21, 0.036),
+    lettering("Mac offline", "#ffb080", 6),
+  );
   notice.visible = false;
   root.add(handle, notice);
   let rig: Rig,
@@ -102,25 +114,40 @@ async function start() {
   reset();
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
+    sender.stop();
+    buttons = empty();
     designer.session(false);
     notice.visible = false;
     handle.material.color.setHex(0xcccccc);
     xr.reset();
     requestAnimationFrame(reset);
   });
-  renderer.xr.addEventListener("sessionstart", () => {
+  el("quest-owner").onclick = () => el("owner").click();
+  function entered() {
+    sender.connect();
     drag = undefined;
     designer.session(true);
     notice.visible = !!message;
     handle.material.color.setHex(0xffffff);
     xr.reset();
     angle = tilt = 0;
-  });
+  }
+  renderer.xr.addEventListener("sessionstart", entered);
+  if (!desktop()) entered();
   world.onXRFrame((frame, dt) => {
     const space = renderer.xr.getReferenceSpace();
     if (space && rig) {
       const view = frame.getViewerPose(space);
-      if (view) xr.frame(frame, space, rig, designer.frame(frame, space, view));
+      if (view && frame.session.visibilityState === "visible") {
+        const used = designer.frame(frame, space, view);
+        xr.frame(frame, space, rig, used);
+        if (xr.trackingLost && !xr.grips.size) angle = tilt = 0;
+        buttons = xr.move ? empty() : samplePad(frame, space, used);
+      } else {
+        xr.clearInput();
+        buttons = empty();
+        angle = tilt = 0;
+      }
       designer.draw(performance.now());
     }
     tick(dt);
@@ -136,7 +163,7 @@ async function start() {
       pending = undefined;
       return;
     }
-    if (drag || xr.busy) {
+    if (drag || xr.busy || buttons.some((v) => v > 0.02)) {
       pending = s;
       return;
     }
@@ -175,7 +202,6 @@ async function start() {
         : "Drag the control to move";
     fit();
   }
-  let message = "";
   function status(text: string, online = false) {
     el("status").textContent = text;
     el("status").classList.toggle("online", online);
@@ -185,7 +211,7 @@ async function start() {
     notice.visible = !desktop() && !!label;
     notice.material.map?.dispose();
     notice.material.dispose();
-    notice.material = lettering(label, "#ffb080", 6);
+    notice.material = lettering(label || "Mac offline", "#ffb080", 6);
   }
   let delay = 500;
   function connect() {
@@ -220,12 +246,17 @@ async function start() {
     needle = document.querySelector<HTMLElement>(".scale i")!;
   function tick(dt: number) {
     if (!rig) return;
-    if (pending && !xr.busy && !drag) {
+    if (pending && !xr.busy && !drag && !buttons.some((v) => v > 0.02)) {
       const latest = pending;
       pending = undefined;
       apply(latest);
     }
-    if (drag !== "steer" && !xr.grips.size) {
+    const remote = desktop() ? live.read() : null;
+    const mirror = remote?.model === applied ? remote : null;
+    if (mirror) {
+      angle = -mirror.axes[0] * rig.design.limit;
+      tilt = mirror.axes[1] * rig.design.limit;
+    } else if (drag !== "steer" && !xr.grips.size) {
       const ease = Math.exp(-rig.design.spring * dt);
       angle *= ease;
       tilt *= ease;
@@ -233,6 +264,15 @@ async function start() {
     angle = clamp(angle, rig.design.limit);
     tilt = clamp(tilt, rig.design.limit);
     rig.steer(angle, tilt);
+    const pressed = (mirror?.buttons || buttons).slice();
+    for (const c of mirror?.controls || [])
+      pressed[c.button] = Math.max(pressed[c.button], c.value);
+    rig.press(pressed);
+    if (!desktop()) {
+      if (!message)
+        notice.visible = sender.socket?.readyState !== WebSocket.OPEN;
+      sender.send(rig, applied, angle, tilt, buttons);
+    } else live.draw(applied);
     if (desktop()) {
       const value = Math.round(-angle) + "°";
       if (dial.textContent !== value) {
@@ -269,11 +309,25 @@ async function start() {
       (pointer.x - pivot.x) * camera.aspect,
     );
   }
+  let pressedControl: Rig["controls"][number] | undefined,
+    pressY = 0;
   canvas.onpointerdown = (e) => {
     if (!rig || drag || !desktop()) return;
     theta = aim(e);
     x = e.clientX;
     y = e.clientY;
+    if (!live.read()) {
+      const target = ray.intersectObjects(rig.controls.map((c) => c.mesh))[0]
+        ?.object;
+      pressedControl = rig.controls.find((c) => c.mesh === target);
+      if (pressedControl) {
+        pressedControl.value = pressedControl.kind === "button" ? 1 : 0;
+        pressY = y;
+        drag = "steer";
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     const hit = ray.intersectObject(handle).length;
     drag = hit
       ? "move"
@@ -288,6 +342,14 @@ async function start() {
     const a = aim(e);
     if (!drag) {
       handle.scale.setScalar(ray.intersectObject(handle).length ? 1.18 : 1);
+      return;
+    }
+    if (pressedControl) {
+      if (pressedControl.kind === "pedal")
+        pressedControl.value = Math.max(
+          0,
+          Math.min(1, (e.clientY - pressY) / 100),
+        );
       return;
     }
     const dx = e.clientX - x,
@@ -315,6 +377,8 @@ async function start() {
     tilt = clamp(tilt + b, rig.design.limit);
   }
   canvas.onlostpointercapture = () => {
+    if (pressedControl) pressedControl.value = 0;
+    pressedControl = undefined;
     drag = undefined;
   };
   canvas.ondblclick = reset;
@@ -338,9 +402,6 @@ async function start() {
     await xr.placement.forget();
     el("forget").textContent = "Placement reset";
   };
-  const supported = await navigator.xr
-    ?.isSessionSupported("immersive-ar")
-    .catch(() => false);
   if (!supported)
     el("support").textContent =
       "Open this site in Meta Quest Browser over HTTPS or localhost to enter mixed reality.";
@@ -367,6 +428,8 @@ async function start() {
   await placementReady;
   apply({ ...initial, draft: 0 });
   connect();
+  if (quest && supported && !world.session && !world.sessionRequestPending)
+    world.launchXR();
 }
 start().catch((e) => {
   console.error(e);

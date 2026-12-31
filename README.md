@@ -1,6 +1,6 @@
 # Riglab
 
-A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. The controls animate locally. There is no PC input forwarding or virtual monitor.
+A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. An optional Go bridge on your Mac sends Quest controls over local Wi-Fi to a Chrome extension. Desktop and mobile clients stay in the non-XR preview.
 
 ## Local launch
 
@@ -27,7 +27,22 @@ adb reverse tcp:8080 tcp:8080
 adb shell am start -a android.intent.action.VIEW -d http://localhost:8080/ -p com.oculus.browser
 ```
 
-Select **Enter MR** in Quest Browser and allow the requested permissions. Use the same URL on subsequent visits. Unplugging USB breaks local forwarding. Use the deployed HTTPS address for wireless access. To remove forwarding, run `adb reverse --remove tcp:8080`.
+Quest Browser automatically attempts immersive entry. If a gesture is required, select **Enter MR** and allow the requested permissions. Use the same URL on subsequent visits. Unplugging USB breaks local forwarding. Use the deployed HTTPS address for wireless access. To remove forwarding, run `adb reverse --remove tcp:8080`.
+
+## Drive a Chrome game on macOS
+
+Use a trusted Wi-Fi network. The headset sends input directly to the Mac, even when the website is hosted on a Sprite. No pairing or cloud input service is involved. The static source address and Origin checks are not device authentication. Restrict the Mac firewall to your LAN and stop the bridge when finished.
+
+1. For local hosting run `make dev` and `QUEST_IP=192.168.178.27 make quest` in separate terminals. For a deployed site use its HTTPS URL instead.
+2. Run `make bridge` in a separate terminal. For a Sprite use `RIG_SPRITE_ORIGIN=https://your-host.sprites.app make bridge` with the exact origin, without a trailing slash. This command runs on the Mac. Allow incoming LAN access if prompted.
+3. In Chrome 116+ on the Mac, open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose the repository's `extension` directory. Pin Riglab Gamepad. After updating the extension click Reload there.
+4. Open Riglab on Quest. Allow local network access. The headset needs to trust the certificate at `https://192.168.178.27:8444/health`. The bridge reuses the local Quest proxy certificate. If the certificate is rejected, provide a trusted certificate and private key for the LAN IP under `data/tls/192.168.178.27/{cert,key}.pem` and restart the helpers. An HTTPS page cannot approve certificate errors from a WebSocket. The rig remains usable offline.
+5. On Mac open [Riglab](http://localhost:8080/), choose **Enable on this tab** from the extension and expand **Gamepad**. Use the same design server as Quest for the moving preview. Open the [driving tester](http://localhost:8080/tester.html) or a game and enable the extension on that tab too. Closing the preview does not stop the game. Re-enable after navigation or reload. Disconnect in the popup to restore the native API.
+6. Grip or pinch to steer. Pull the right trigger for gas and left for brake. Use A/B/X/Y or pinch or grip a button cap. Drag a generated pedal down 7 cm for full travel. Desktop users can click buttons and drag pedals to preview their movement. The extension's **Control mappings** panel remaps individual inputs and adjusts sensitivity and dead zone locally across tabs. Open it while connected to see generated control IDs.
+
+Defaults are `RIG_MAC_IP=192.168.178.27`, `RIG_HEADSET_IP=192.168.178.252`, `VITE_BRIDGE_URL=wss://192.168.178.27:8444/input`. Reserve these addresses or override them. The Vite setting must be supplied at frontend build time, including Sprite builds. For a different local web server port set `RIG_LOCAL_PORT` when running the Quest proxy. The extension listens through its own connection to `ws://127.0.0.1:8787/gamepad`. The bridge accepts one headset, drops superseded updates and clears stale state after 250 ms. Only selected tabs receive the feed. A page that cached the native Gamepad API before injection, reads it in another frame, or requires native devices or trusted events may not work.
+
+Ask the designer to “Add analog gas and brake pedals and bind two paddle shifters to LB and RB.” Existing designs keep their original geometry and bindings. The new starter wheel has working face buttons for fresh data directories. On Quest select **Designer access** on the entry screen before entering MR, or exit MR once to unlock and re-enter.
 
 ## Operating the rig
 
@@ -94,6 +109,10 @@ Use `make sprite-logs` and `make sprite-checkpoint` for operations. The active W
 
 ```sh
 make test browser-test linux
+(cd web && ./node_modules/.bin/playwright install chromium)
+make extension-test
 ```
 
 The Go race tests cover authentication, task serialization, drafts, reconnects, rollback, persistence and device isolation. Node tests cover motion, hand pinches and grip release. The Playwright test starts a temporary server, uses Chrome and IWER, and swaps in a captured flight-stick design without calling a live account. The Linux target produces bin/rig-linux. On real Quest hardware, check readable indicators, steering with both input modes, save/reopen in the same room and the 72 FPS target.
+
+The extension integration test uses a temporary Chrome for Testing profile, temporary localhost origins and a temporary extension copy with localhost host permission to exercise injection without a toolbar click. It checks automatic Quest launch, steering, throttle, remapping and disconnect through the Gamepad API.

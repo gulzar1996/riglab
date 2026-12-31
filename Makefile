@@ -33,3 +33,10 @@ sprite-checkpoint:
 .PHONY: quest
 quest:
 	go run ./cmd/quest
+
+.PHONY: bridge extension-test
+bridge:
+	go run ./cmd/bridge
+extension-test: build
+	go build -o bin/bridge ./cmd/bridge
+	cd web && node tests/extension.mjs

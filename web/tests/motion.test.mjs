@@ -75,3 +75,48 @@ test("two pinches average steering, tracking loss releases both", () => {
   assert.equal(controls.busy, false);
   rig.dispose();
 });
+
+test("pinch and drag a pedal while steering, then release on tracking loss", () => {
+  const model = JSON.parse(readFileSync("../models/default.json"));
+  model.parts.at(-1).children = model.parts
+    .at(-1)
+    .children.filter((p) => p.shape !== "text");
+  model.parts.push({
+    shape: "box",
+    mat: "steel",
+    at: [-150, -110, 0],
+    size: [40, 50, 12],
+    control: { kind: "pedal", button: 6, id: "brake" },
+  });
+  const rig = build(model),
+    root = new Group(),
+    handle = new Mesh();
+  root.add(handle, rig.model);
+  const xr = new Controls(root, handle, () => {});
+  xr.placement.initialized = true;
+  const source = (x) => ({ hand: { get: (name) => ({ x, name }) } });
+  const frame = {
+    session: { inputSources: [source(-0.15), source(0.142)] },
+    getViewerPose: () => ({}),
+    getJointPose: ({ x, name }) => ({
+      transform: {
+        position: { x, y: x < 0 ? y : 0, z: name === "thumb-tip" ? 0.005 : 0 },
+        orientation: new Quaternion(),
+      },
+    }),
+  };
+  let y = -0.11;
+  xr.frame(frame, {}, rig);
+  y -= 0.035;
+  xr.frame(frame, {}, rig);
+  assert.equal(xr.grips.size, 1);
+  const pedal = rig.controls.at(-1);
+  assert.ok(Math.abs(pedal.value - 0.5) < 0.001);
+  rig.press([]);
+  assert.ok(Math.abs(pedal.mesh.position.z + 6) < 0.01);
+  frame.session.inputSources = [];
+  xr.frame(frame, {}, rig);
+  assert.equal(pedal.value, 0);
+  assert.equal(xr.busy, false);
+  rig.dispose();
+});

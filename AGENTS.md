@@ -1,6 +1,6 @@
 # Riglab contributor guide
 
-Riglab presents one shared model on a passthrough Quest scene. Each browser owns its placement. No game inputs are forwarded to a PC. Keep prompt submission in the owner HTTP API.
+Riglab presents one shared model on a passthrough Quest scene. Each browser owns its placement. Quest game input goes only to the dedicated Mac LAN bridge and user-enabled Chrome tabs. Keep it off the design server and public stream. Keep prompt submission in the owner HTTP API.
 
 ## Design requests
 

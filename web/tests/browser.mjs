@@ -60,7 +60,7 @@ try {
     content:
       readFileSync("node_modules/iwer/build/iwer.js", "utf8") +
       `
-window.device=new IWER.XRDevice(IWER.metaQuest3)
+window.device=new IWER.XRDevice({...IWER.metaQuest3,userAgent:navigator.userAgent})
 device.installRuntime({forceInstall:true})
 `,
   });
@@ -90,7 +90,8 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(
     () => document.querySelector("#unlock input").value === "",
   );
-  await p.click("#enter");
+  assert.equal(await p.isVisible("#enter"), false);
+  await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(
     () => window.device.activeSession?.inputSources.length > 0,
   );
@@ -195,7 +196,8 @@ device.installRuntime({forceInstall:true})
     /Design published Revision 02/,
   );
   assert.equal(await p.textContent("#name"), "Apex Flight");
-  await p.click("#enter");
+  assert.equal(await p.isVisible("#enter"), false);
+  await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
   await p.waitForTimeout(700);
   // Re-grab the stick's movement handle at the saved horizontal offset.

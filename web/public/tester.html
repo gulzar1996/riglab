@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8" /><title>Riglab • Drive test</title>
+<style>
+  body {
+    background: #181a20;
+    color: white;
+    font: 18px system-ui;
+    max-width: 720px;
+    margin: 5vh auto;
+    padding: 1em;
+  }
+  canvas {
+    width: 100%;
+    border-radius: 16px;
+  }
+  pre {
+    white-space: pre-wrap;
+    color: #ffa07a;
+  }
+</style>
+<h1>Riglab / Drive test</h1>
+<p>
+  Enable the Riglab extension on this tab. Steer with the wheel, accelerate with
+  RT and brake with LT.
+</p>
+<canvas width="720" height="360"></canvas>
+<pre></pre>
+<script>
+  const ctx = document.querySelector("canvas").getContext("2d");
+  let x = 360,
+    v = 0,
+    z = 0,
+    last = 0;
+  function draw(t) {
+    const p = Array.from(navigator.getGamepads()).find(
+      (p) => p?.id === "Riglab Virtual Controller",
+    );
+    const dt = Math.min(0.05, (t - last) / 1000);
+    last = t;
+    const gas = p?.buttons[7].value || 0,
+      brake = p?.buttons[6].value || 0,
+      turn = p?.axes[0] || 0;
+    v = p
+      ? Math.max(0, Math.min(180, v + (gas * 60 - brake * 110 - v * 0.18) * dt))
+      : 0;
+    x = Math.min(575, Math.max(145, x + turn * dt * 290));
+    z = (z + dt * v * 4) % 100;
+    ctx.fillStyle = "#426755";
+    ctx.fillRect(0, 0, 720, 360);
+    ctx.fillStyle = "#373940";
+    ctx.fillRect(110, 0, 500, 360);
+    ctx.fillStyle = "white";
+    for (let y = z - 100; y < 360; y += 100) ctx.fillRect(357, y, 6, 56);
+    ctx.save();
+    ctx.translate(x, 267);
+    ctx.rotate(turn * 0.32);
+    ctx.fillStyle = "#ff6228";
+    ctx.fillRect(-24, -42, 48, 84);
+    ctx.fillStyle = "#25262a";
+    ctx.fillRect(-20, -24, 40, 22);
+    ctx.fillStyle = brake ? "red" : "#511";
+    ctx.fillRect(-20, 34, 40, 6);
+    ctx.restore();
+    ctx.font = "bold 24px system-ui";
+    ctx.fillStyle = "white";
+    ctx.fillText(Math.round(v) + " km/h", 140, 44);
+    document.querySelector("pre").textContent = p
+      ? p.id +
+        " · " +
+        p.mapping +
+        "\nAxes " +
+        p.axes.map((a) => a.toFixed(2)).join("  ") +
+        "\nButtons " +
+        p.buttons
+          .map((b, i) => (b.value ? i + " = " + b.value.toFixed(2) : ""))
+          .filter(Boolean)
+          .join("  ")
+      : "Waiting for gamepad";
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+</script>

@@ -38,10 +38,14 @@ var schema = func() *jsonschema.Schema {
 
 type part struct {
 	Shape, Mat, Label string
-	Size              []float64
-	Points            [][3]float64
-	Moving, Grip      bool
-	Children          []part
+	Control           *struct {
+		ID, Kind string
+		Button   float64
+	}
+	Size         []float64
+	Points       [][3]float64
+	Moving, Grip bool
+	Children     []part
 }
 
 const maxModel = 128 << 10
@@ -65,12 +69,19 @@ func validate(b []byte) error {
 		return err
 	}
 	count, joints, grips := 0, 0, 0
+	ids := map[string]bool{}
 	var visit func([]part, int, bool) error
 	visit = func(parts []part, depth int, moving bool) error {
 		for _, p := range parts {
 			count++
 			if count > 128 || depth > 8 {
 				return errors.New("excessive hierarchy")
+			}
+			if c := p.Control; c != nil {
+				if ids[c.ID] || p.Grip || p.Shape == "group" || p.Shape == "text" || (c.Kind == "pedal" && c.Button != 6 && c.Button != 7) {
+					return errors.New("invalid or duplicate control")
+				}
+				ids[c.ID] = true
 			}
 			if p.Moving {
 				joints++

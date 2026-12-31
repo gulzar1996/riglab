@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8" /><style>
+  body {
+    padding: 14px;
+    width: 255px;
+    font: 14px system-ui;
+    color: #eee;
+    background: #191b20;
+  }
+  h2 {
+    margin: 0;
+  }
+  button,
+  select {
+    border: none;
+    border-radius: 6px;
+    padding: 7px;
+  }
+  button {
+    background: #ff713d;
+    width: 100%;
+    margin-bottom: 10px;
+    font-weight: bold;
+  }
+  label {
+    display: flex;
+    justify-content: space-between;
+    margin: 6px 0;
+    align-items: center;
+  }
+  summary {
+    cursor: pointer;
+    padding: 8px 0;
+  }
+  #state {
+    color: #ffc19f;
+  }
+</style>
+<h2>Riglab</h2>
+<p id="state"></p>
+<button id="toggle"></button>
+<details>
+  <summary>Control mappings</summary>
+  <label
+    >Sensitivity<input id="scale" type="range" min=".25" max="2" step=".05"
+  /></label>
+  <label
+    >Dead zone<input id="dead" type="range" min="0" max=".45" step=".01"
+  /></label>
+  <div id="bindings"></div>
+  <button id="reset">Reset defaults</button>
+</details>
+<script type="module" src="popup.js"></script>

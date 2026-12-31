@@ -9,7 +9,14 @@ type Paint = {
   rough?: number;
   finish?: "leather" | "carbon" | "light" | "plain";
 };
+type Binding = { id: string; kind: "button" | "pedal"; button: number };
+export type Control = Binding & {
+  mesh: T.Mesh;
+  rest: T.Vector3;
+  value: number;
+};
 type Part = {
+  control?: Binding;
   shape: string;
   size?: number[];
   at?: Triple;
@@ -133,6 +140,7 @@ function batch(group: T.Object3D, grips: T.Mesh[]) {
     if (
       !(mesh instanceof T.Mesh) ||
       grips.includes(mesh) ||
+      mesh.userData.control ||
       mesh.material.transparent
     )
       continue;
@@ -159,6 +167,7 @@ function batch(group: T.Object3D, grips: T.Mesh[]) {
 export function build(design: Design) {
   const model = new T.Group();
   const grips: T.Mesh[] = [];
+  const controls: Control[] = [];
   const paints = new Map<string, T.MeshStandardMaterial>();
   let joint!: T.Object3D;
   function create(p: Part) {
@@ -198,9 +207,19 @@ export function build(design: Design) {
           : paints.get(p.mat!)!;
       const mesh = new T.Mesh(geometry(p), mat);
       if (p.grip) grips.push(mesh);
+      if (p.control) {
+        mesh.userData.control = true;
+        controls.push({
+          ...p.control,
+          mesh,
+          rest: mesh.position.clone(),
+          value: 0,
+        });
+      }
       obj = mesh;
     }
     if (p.at) obj.position.fromArray(p.at);
+    if (p.control) controls.at(-1)!.rest.copy(obj.position);
     if (p.rot) obj.rotation.set(...(p.rot.map(T.MathUtils.degToRad) as Triple));
     return obj;
   }
@@ -230,6 +249,24 @@ export function build(design: Design) {
     });
     paints.forEach((m) => m.dispose());
   }
-  return { model, joint, rest, grips, bounds, design, steer, dispose };
+  function press(buttons: number[]) {
+    for (const c of controls) {
+      const v = Math.max(c.value, buttons[c.button] || 0);
+      c.mesh.position.copy(c.rest);
+      c.mesh.translateZ(-v * (c.kind === "pedal" ? 12 : 2));
+    }
+  }
+  return {
+    controls,
+    press,
+    model,
+    joint,
+    rest,
+    grips,
+    bounds,
+    design,
+    steer,
+    dispose,
+  };
 }
 export type Rig = ReturnType<typeof build>;
