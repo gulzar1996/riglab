@@ -347,6 +347,12 @@ export function makeBot() {
     }
     content.split("\n").forEach((line, i) => {
       const x = i === 0 && showDot ? 56 : 12;
+      ctx.fillStyle =
+        !reviewing && line.startsWith("+ ")
+          ? "#81e6a8"
+          : !reviewing && line.startsWith("- ")
+            ? "#ff9696"
+            : "#d8baff";
       ctx.fillText(line, x, display.baseline + i * display.spacing, 564 - x);
     });
     map.needsUpdate = true;

@@ -14,6 +14,13 @@ import (
 	"golang.org/x/term"
 )
 
+type modelChange struct {
+	File    string   `json:"file"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Lines   []string `json:"lines"`
+}
+
 type changeReporter struct {
 	out      io.Writer
 	previous string
@@ -24,7 +31,7 @@ type changeReporter struct {
 func terminalReporter(model []byte) *changeReporter {
 	f, ok := log.Writer().(*os.File)
 	if !ok || !term.IsTerminal(int(f.Fd())) {
-		return nil
+		return &changeReporter{previous: modelLines(model)}
 	}
 	return &changeReporter{f, modelLines(model), os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"}
 }
@@ -43,13 +50,10 @@ func modelLines(model []byte) string {
 }
 
 // Only pass validated snapshots and fixed output filenames here.
-func (r *changeReporter) report(name string, model []byte) {
-	if r == nil {
-		return
-	}
+func (r *changeReporter) report(name string, model []byte) *modelChange {
 	next := modelLines(model)
 	if next == "" || next == r.previous {
-		return
+		return nil
 	}
 	d := diffmatchpatch.New()
 	d.DiffTimeout = 50 * time.Millisecond
@@ -57,6 +61,8 @@ func (r *changeReporter) report(name string, model []byte) {
 	r.previous = next
 	changes := d.DiffCharsToLines(d.DiffMainRunes(before, after, false), lines)
 	const limit = 40
+	const width = 20 // Leave room for the sign and space on the robot screen.
+	summary := &modelChange{File: name}
 	var body strings.Builder
 	added, removed, shown := 0, 0, 0
 	for _, change := range changes {
@@ -75,26 +81,39 @@ func (r *changeReporter) report(name string, model []byte) {
 			if shown == limit {
 				break
 			}
-			if r.color {
-				body.WriteString(color)
-			}
-			body.WriteString(sign + " ")
 			// Labels can contain invisible direction or terminal control characters.
-			body.WriteString(strings.Map(func(c rune) rune {
+			line = strings.Map(func(c rune) rune {
 				if !unicode.IsPrint(c) {
 					return '�'
 				}
 				return c
-			}, line))
+			}, line)
+			compact := []rune(strings.TrimSpace(line))
+			if len(compact) > width {
+				compact = append(compact[:width-1], '…')
+			}
+			summary.Lines = append(summary.Lines, sign+" "+string(compact))
+			shown++
+			if r.out == nil {
+				continue
+			}
+			if r.color {
+				body.WriteString(color)
+			}
+			body.WriteString(sign + " " + line)
 			if r.color {
 				body.WriteString("\033[0m")
 			}
 			body.WriteByte('\n')
-			shown++
 		}
+	}
+	summary.Added, summary.Removed = added, removed
+	if r.out == nil {
+		return summary
 	}
 	if omitted := added + removed - shown; omitted > 0 {
 		fmt.Fprintf(&body, "… %d changed lines omitted\n", omitted)
 	}
 	fmt.Fprintf(r.out, "[Agent] Editing %s (+%d -%d)\n%s", name, added, removed, body.String())
+	return summary
 }

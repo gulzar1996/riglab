@@ -88,7 +88,7 @@ func TestJobs(t *testing.T) {
 		t.Run(fmt.Sprint("failure=", fail), func(t *testing.T) {
 			s, h := testServer(t)
 			s.cli = s.path("mock")
-			end := "cp draft.json final.json"
+			end := "sed 's/Updated/UpdatedFinal/g' draft.json > final.json"
 			if fail {
 				end = "echo '{}' > final.json"
 			}
@@ -148,7 +148,7 @@ echo '{"type":"turn.completed"}'
 			seenReading := false
 			for {
 				v := readState()
-				if v.Activity == "reading" && v.StartedAt > 0 {
+				if v.Activity == "reading" && v.Reading == "current.json" && v.StartedAt > 0 {
 					seenReading = true
 				}
 				if v.Draft > 0 {
@@ -166,13 +166,16 @@ echo '{"type":"turn.completed"}'
 			}
 			c.CloseNow()
 			c = connect()
-			if readState().Draft != 1 {
+			if v := readState(); v.Draft != 1 || v.Change == nil || v.Change.File != "draft.json" {
 				t.Fatal("missing reconnect draft")
 			}
 			for {
 				v := readState()
 				if v.Status != "failed" && v.Status != "completed" {
 					continue
+				}
+				if fail && v.Change != nil || !fail && (v.Change == nil || v.Change.File != "final.json") {
+					t.Fatal("unexpected final diff", v.Change)
 				}
 				if fail != (v.Status == "failed") || fail != (v.Revision == 1) || fail == strings.Contains(string(v.Model), "Updated") {
 					t.Fatal("unexpected final", v.Status)

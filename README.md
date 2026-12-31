@@ -92,7 +92,7 @@ Keep this URL private. Anyone with the token can launch Codex jobs. Use HTTPS or
 
 Hold **BUILD**, wait for **LISTENING**, speak your change and release to transcribe. Review the text on the robot’s terminal. Tap the terminal to cycle through numbered pages. Select **✓** to submit the displayed prompt to Codex or **✕** to discard it and record again. Only the recording tab sees the transcript. Discarding a prompt does not undo the transcription charge.
 
-You can hold **BUILD** again while a design is running. Confirmed prompts run in the order received, each starting from the last successful design. A failed build restores the committed model and the queue continues. The terminal shows how many prompts are waiting.
+You can hold **BUILD** again while a design is running. Confirmed prompts run in the order received, each starting from the last successful design. A failed build restores the committed model and the queue continues.
 
 Use a mouse, touch, or focus BUILD and hold Space or Enter. Use Tab to move between review controls and Space or Enter to activate one. In MR aim and hold the trigger, pinch or touch the key. Use HTTPS or localhost and allow microphone access. If the permission dialog interrupts recording, hold BUILD again. You can also submit through the owner API below.
 
@@ -126,7 +126,7 @@ The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately a
 
 GET /api/controllers returns `revision`, `generation` and `controllers` with names, controller types, ordered revision IDs in `versions`, and protection flags. GET /api/controllers/{revision} returns an available committed model and its revision. POST /api/controllers accepts JSON with the target `revision` and current `generation`. DELETE on the same route requires an owner bearer token and the selected revision’s name in `confirm`. Changes return 204. Stale generations and active design jobs return 409. Archived revisions are excluded. GET /health reports server availability.
 
-When you run `make dev` in an interactive terminal, `[Agent]` shows changes between validated model snapshots. Counts use consistently formatted JSON. Each diff shows up to 40 changed lines. Set `NO_COLOR=1` to disable color. Redirected logs and the public stream omit these diffs. The robot terminal shows build status.
+When you run `make dev` in an interactive terminal, `[Agent]` shows changes between validated model snapshots. Counts use consistently formatted JSON. Each diff shows up to 40 changed lines. Set `NO_COLOR=1` to disable color. Redirected logs omit these diffs. The robot terminal shows recognized input filenames and pages through a compact preview of edits every three seconds. The public snapshot can include `reading` for a known input filename and `change` with the output filename, added and removed line counts, and up to 40 shortened lines from validated model snapshots. A final edit appears for ten seconds after completion if it differs from the last preview. Commands and raw agent output stay private.
 
 Go runs [headless Codex](https://developers.openai.com/codex/noninteractive/) in a temporary workspace with a ten-minute timeout. Each valid change to draft.json can preview immediately. Only a successful turn and valid final.json can advance the revision. The server discards failed previews. Model swaps wait for release and preserve XR placement. See [model instructions](models/AGENTS.md) and [schema](models/rig.schema.json).
 

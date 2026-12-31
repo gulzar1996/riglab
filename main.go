@@ -32,12 +32,14 @@ type Rig struct {
 }
 type State struct {
 	Rig
-	TaskID    string `json:"taskId,omitempty"`
-	Status    string `json:"status"`
-	Draft     int    `json:"draft"`
-	StartedAt int64  `json:"startedAt,omitempty"`
-	Waiting   int    `json:"waiting,omitempty"`
-	Activity  string `json:"activity,omitempty"`
+	TaskID    string       `json:"taskId,omitempty"`
+	Status    string       `json:"status"`
+	Draft     int          `json:"draft"`
+	StartedAt int64        `json:"startedAt,omitempty"`
+	Waiting   int          `json:"waiting,omitempty"`
+	Activity  string       `json:"activity,omitempty"`
+	Reading   string       `json:"reading,omitempty"`
+	Change    *modelChange `json:"change,omitempty"`
 }
 type server struct {
 	library         libraryState

@@ -145,11 +145,13 @@ func (s *server) nextLocked() {
 	s.active = false
 }
 
-func (s *server) stage(status string, draft []byte) {
+func (s *server) stage(status string, draft []byte, change *modelChange) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Status = status
 	s.state.Activity = ""
+	s.state.Reading = ""
+	s.state.Change = change
 	if draft != nil {
 		s.state.Model = draft
 		s.state.Draft++
@@ -167,7 +169,12 @@ func (s *server) run(t task, prompt string) {
 			log.Printf("task %s: keep-awake failed: %v", t.ID, err)
 		}
 	}
-	b, err := s.generate(ctx, t.ID, prompt)
+	reporter := terminalReporter(s.published.Model)
+	b, err := s.generate(ctx, t.ID, prompt, reporter)
+	var finalChange *modelChange
+	if err == nil {
+		finalChange = reporter.report("final.json", b)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
@@ -180,6 +187,7 @@ func (s *server) run(t task, prompt string) {
 			err = fmt.Errorf("%v: %w", ctx.Err(), err)
 		}
 		log.Printf("task %s: failed elapsed=%s: %v", t.ID, time.Since(started).Round(time.Millisecond), err)
+		finalChange = nil
 		t.Status = "failed"
 		t.Error = "generation or validation failed"
 		if ctx.Err() != nil {
@@ -193,7 +201,7 @@ func (s *server) run(t task, prompt string) {
 		log.Printf("task %s: [Agent] Published revision=%d elapsed=%s", t.ID, t.Revision, time.Since(started).Round(time.Millisecond))
 	}
 	s.finishLocked(t)
-	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, Waiting: len(s.queue)}
+	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, Change: finalChange, Waiting: len(s.queue)}
 	s.sendLocked()
 	s.nextLocked()
 }
@@ -242,9 +250,9 @@ func codexDiagnostic(message string, args []string) string {
 	return ""
 }
 
-// Only fixed activity codes may leave the worker. Commands can contain the brief.
+// Only fixed activity codes and allowlisted filenames may leave the worker. Commands can contain the brief.
 func (s *server) activity(taskID, kind, command string, reporter *changeReporter) {
-	code := ""
+	code, reading := "", ""
 	switch kind {
 	case "file_change":
 		code = "editing"
@@ -253,9 +261,9 @@ func (s *server) activity(taskID, kind, command string, reporter *changeReporter
 		for _, op := range []string{"cat current.json", "cat AGENTS.md", "cat rig.schema.json", "head current.json"} {
 			if strings.Contains(command, op) {
 				code = "reading"
-				if reporter != nil {
-					_, file, _ := strings.Cut(op, " ")
-					fmt.Fprintln(reporter.out, "[Agent] Reading", file)
+				_, reading, _ = strings.Cut(op, " ")
+				if reporter.out != nil {
+					fmt.Fprintln(reporter.out, "[Agent] Reading", reading)
 				}
 				break
 			}
@@ -265,13 +273,14 @@ func (s *server) activity(taskID, kind, command string, reporter *changeReporter
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.TaskID == taskID && s.state.Status == "running" && s.state.Activity != code {
+	if s.state.TaskID == taskID && s.state.Status == "running" && (s.state.Activity != code || s.state.Reading != reading) {
+		s.state.Reading = reading
 		s.state.Activity = code
 		s.sendLocked()
 	}
 }
 
-func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, error) {
+func (s *server) generate(ctx context.Context, taskID, prompt string, reporter *changeReporter) ([]byte, error) {
 	dir, err := os.MkdirTemp(s.path("workspace"), "rig-")
 	if err != nil {
 		return nil, err
@@ -312,8 +321,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 		return nil, fmt.Errorf("start Agent: %w", err)
 	}
 	log.Printf("task %s: [Agent] Started pid=%d", taskID, cmd.Process.Pid)
-	s.stage("running", nil)
-	reporter := terminalReporter(s.published.Model)
+	s.stage("running", nil, nil)
 	done := make(chan error, 1)
 	go func() {
 		scan := bufio.NewScanner(out)
@@ -382,15 +390,14 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 		case <-tick.C:
 			if b, e := resultFile(dir, "draft.json"); e == nil && !bytes.Equal(last, b) {
 				last = b
-				s.stage("running", b)
-				reporter.report("draft.json", b)
+				s.stage("running", b, reporter.report("draft.json", b))
 				log.Printf("task %s: preview bytes=%d", taskID, len(b))
 			}
 		case err := <-done:
 			if err != nil {
 				return nil, err
 			}
-			s.stage("validating", nil)
+			s.stage("validating", nil, nil)
 			log.Printf("task %s: [Agent] Validating final.json", taskID)
 			b, err := resultFile(dir, "final.json")
 			if err != nil {
@@ -399,7 +406,6 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 				}
 				return nil, fmt.Errorf("final.json validation failed (%d bytes, %T)", len(b), err)
 			}
-			reporter.report("final.json", b)
 			return b, nil
 		}
 	}

@@ -16,7 +16,7 @@ const talkHint = [
 ];
 const labels: Record<string, string> = {
   ...connectionLabels,
-  queued: "QUEUED",
+  queued: "AGENT ACTIVE",
   running: "AGENT ACTIVE",
   reading: "READING DESIGN",
   editing: "UPDATING RIG",
@@ -30,9 +30,10 @@ type Snapshot = {
   revision: number;
   draft: number;
   activity?: string;
+  reading?: string;
+  change?: { file: string; added: number; removed: number; lines: string[] };
   startedAt?: number;
   taskId?: string;
-  waiting?: number;
 };
 type Source = XRInputSource | number | "keyboard";
 const focusActions = new Map<string, Action>([
@@ -52,6 +53,7 @@ export class Designer {
   private snapshot: Snapshot = { status: "offline", revision: 0, draft: 0 };
   private history: string[] = [];
   private changed = 0;
+  private diffStarted = 0;
   private xr = false;
   private placed = false;
   private hover?: Action;
@@ -422,7 +424,7 @@ export class Designer {
           this.snapshot.status !== "offline"
         ) {
           this.review(prompt);
-          this.message = "QUEUE FULL";
+          this.message = "TRY AGAIN LATER";
         } else this.message = "SEND FAILED";
       }
     } catch {
@@ -434,6 +436,13 @@ export class Designer {
   update(s: Snapshot) {
     if (s.taskId !== this.snapshot.taskId) this.history = [];
     if (s.status !== this.snapshot.status) this.changed = performance.now();
+    if (
+      s.change &&
+      (s.taskId !== this.snapshot.taskId ||
+        s.draft !== this.snapshot.draft ||
+        s.status !== this.snapshot.status)
+    )
+      this.diffStarted = performance.now();
     const previousRevision = this.snapshot.revision;
     this.snapshot = s;
     this.message = "";
@@ -521,6 +530,33 @@ export class Designer {
       -0.1 * Math.sin(progress * Math.PI),
     );
   }
+  private buildLines(time: string) {
+    const { change, reading, status } = this.snapshot;
+    const complete = status === "completed";
+    const age = performance.now() - this.diffStarted;
+    if (reading && !this.message) return ["READING", reading, time];
+    if (change && !this.message && (!complete || age < 10000)) {
+      const size = this.bot.display.rows - 2;
+      const pages = Math.ceil(change.lines.length / size);
+      const page = Math.floor(age / 3000) % pages;
+      const header = complete ? labels.completed : time;
+      const counts = `+${change.added} -${change.removed}`;
+      return [
+        `${change.file}  ${header}`,
+        pages > 1 ? `${counts}  ${page + 1}/${pages}` : counts,
+        ...change.lines.slice(page * size, (page + 1) * size),
+      ];
+    }
+    if (this.busy) return [...this.history.slice(-2), time, this.message];
+    const action =
+      this.message ||
+      (this.token && !this.speech.available() ? "VOICE UNAVAILABLE" : "");
+    return [
+      labels[status],
+      ...(status === "failed" ? ["RIG RESTORED"] : []),
+      ...(action ? ["", "", action] : talkHint),
+    ];
+  }
   draw(ms: number) {
     if (!this.xr && quest) return;
     if (!this.xr) this.layout();
@@ -536,12 +572,9 @@ export class Designer {
     const time = [Math.floor(seconds / 60), seconds % 60]
       .map((n) => String(n).padStart(2, "0"))
       .join(":");
-    const action =
-      this.message ||
-      (this.token && !this.speech.available() ? "VOICE UNAVAILABLE" : "");
     const lines = this.prompt
       ? [
-          this.message === "QUEUE FULL"
+          this.message === "TRY AGAIN LATER"
             ? this.message
             : this.pages.length > 1
               ? `TAP ${this.page + 1}/${this.pages.length}`
@@ -556,19 +589,9 @@ export class Designer {
             ? ["> LISTENING", this.speech.wave(ms), time, "RELEASE TO REVIEW"]
             : this.pending
               ? ["SENDING…"]
-              : this.busy
-                ? [
-                    ...this.history.slice(-2),
-                    s.waiting ? time + " · " + s.waiting + " QUEUED" : time,
-                    this.message || (this.token ? "HOLD TO QUEUE" : ""),
-                  ]
-                : s.status === "offline"
-                  ? [labels.offline]
-                  : [
-                      labels[s.status],
-                      ...(s.status === "failed" ? ["RIG RESTORED"] : []),
-                      ...(action ? ["", "", action] : talkHint),
-                    ];
+              : s.status === "offline"
+                ? [labels.offline]
+                : this.buildLines(time);
     const progress =
       this.prompt ||
       (this.listening ? "Listening. Release to review." : lines.join(" "));

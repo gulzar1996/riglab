@@ -408,6 +408,11 @@ window.SpeechRecognition=class {
     () =>
       document.querySelector("#draft:not([hidden])")?.textContent === "Draft 1",
   );
+  await p.waitForFunction(() =>
+    /draft\.json\s+\d+:\d+\s+\+\d+ -\d+.* [+-] /.test(
+      document.querySelector("#progress").textContent,
+    ),
+  );
   await p.locator("#draft").waitFor({ state: "hidden" });
   assert.ok(await p.locator("#name").isHidden());
   assert.match(
@@ -572,13 +577,11 @@ window.SpeechRecognition=class {
     data: { prompt: "First change" },
   });
   assert.equal(first.status(), 202);
-  await p.waitForFunction(
-    () =>
-      document
-        .querySelector("#progress")
-        .textContent.includes("AGENT ACTIVE") &&
-      document.querySelector("#progress").textContent.includes("HOLD TO QUEUE"),
+  const progress = p.locator("#progress");
+  await p.waitForFunction(() =>
+    document.querySelector("#progress").textContent.includes("AGENT ACTIVE"),
   );
+  assert.doesNotMatch(await progress.textContent(), /queue/i);
   await p.locator("#run").focus();
   await p.keyboard.down("Space");
   await p.waitForFunction(() => window.recording);
@@ -589,8 +592,12 @@ window.SpeechRecognition=class {
   await p.locator("#confirm").press("Enter");
   assert.equal((await queued).status(), 202);
   await p.waitForFunction(() =>
-    document.querySelector("#progress").textContent.includes("1 QUEUED"),
+    document.querySelector("#status").textContent.includes("1 queued"),
   );
+  await p.waitForFunction(() =>
+    /\d+:\d{2}/.test(document.querySelector("#progress").textContent),
+  );
+  assert.doesNotMatch(await progress.textContent(), /queue/i);
   await p.waitForSelector("#status.online");
   await p.waitForFunction(() =>
     document.querySelector("#library-title").textContent.includes("V2 / 2"),
