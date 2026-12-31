@@ -1,0 +1,35 @@
+{
+  "$schema":"http://json-schema.org/draft-07/schema#",
+  "type":"object","additionalProperties":false,
+  "required":["version","name","type","limit","spring","palette","parts"],
+  "properties":{
+    "version":{"const":1},
+    "name":{"type":"string","minLength":1,"maxLength":40,"pattern":"^[a-zA-Z0-9][a-zA-Z0-9 ._+-]*$"},
+    "type":{"enum":["wheel","stick","handlebar"]},
+    "limit":{"type":"number","minimum":5,"maximum":540},
+    "spring":{"type":"number","minimum":0,"maximum":25},
+    "palette":{"type":"object","maxProperties":32,"propertyNames":{"pattern":"^[a-zA-Z][a-zA-Z0-9]*$"},"additionalProperties":{
+      "type":"object","additionalProperties":false,"required":["color"],
+      "properties":{"color":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},"metal":{"$ref":"#/definitions/unit"},"rough":{"$ref":"#/definitions/unit"},"finish":{"enum":["leather","carbon","light","plain"]}}
+    }},
+    "parts":{"$ref":"#/definitions/list"}
+  },
+  "definitions":{
+    "unit":{"type":"number","minimum":0,"maximum":1},
+    "vec":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","minimum":-720,"maximum":720}},
+    "list":{"type":"array","minItems":1,"maxItems":128,"items":{"$ref":"#/definitions/part"}},
+    "part":{
+      "type":"object","additionalProperties":false,"required":["shape"],
+      "properties":{
+        "shape":{"enum":["group","box","cylinder","sphere","ring","tube","plate","text"]},
+        "at":{"$ref":"#/definitions/vec"},"rot":{"$ref":"#/definitions/vec"},
+        "mat":{"type":"string","maxLength":32},
+        "size":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"number","exclusiveMinimum":0,"maximum":650}},
+        "points":{"type":"array","minItems":2,"maxItems":32,"items":{"$ref":"#/definitions/vec"}},
+        "label":{"type":"string","minLength":1,"maxLength":16},
+        "moving":{"type":"boolean"},"grip":{"type":"boolean"},
+        "children":{"$ref":"#/definitions/list"}
+      }
+    }
+  }
+}

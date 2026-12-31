@@ -1,0 +1,358 @@
+import { World, ReferenceSpaceType, SessionMode } from "@iwsdk/core";
+import * as T from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { build, lettering, type Design, type Rig } from "./model.ts";
+import { clamp } from "./motion.ts";
+import { Controls } from "./xr.ts";
+
+const el = (id: string) => document.getElementById(id)!;
+const hint = el("hint");
+type Snapshot = {
+  revision: number;
+  model: Design;
+  status: string;
+  draft: number;
+  taskId?: string;
+};
+
+async function start() {
+  const world = await World.create(el("view"), {
+    xr: {
+      sessionMode: SessionMode.ImmersiveAR,
+      referenceSpace: ReferenceSpaceType.LocalFloor,
+      offer: "none",
+      features: { handTracking: true, anchors: true },
+    },
+    features: { spatialUI: false },
+    input: { canvasPointerEvents: false },
+    render: { fov: 36, near: 0.02, far: 25, camera: { position: [0, 0, 0.8] } },
+  });
+  const { scene, renderer, camera } = world;
+  scene.background = null;
+  renderer.setClearColor(0, 0);
+  const studio = new RoomEnvironment();
+  const pmrem = new T.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(studio, 0.04).texture;
+  scene.environmentIntensity = 0.31;
+  studio.dispose();
+  pmrem.dispose();
+  function light(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    intensity: number,
+  ) {
+    const l = new T.DirectionalLight(color, intensity);
+    l.position.set(x, y, z);
+    scene.add(l);
+  }
+  light(-4, 6, 2, 0xfff7f0, 2.5);
+  light(4, 1, -2, 0xd4e6ff, 3.8);
+  light(-3, 2, -3, 0xe3f0ff, 4.1);
+  const root = new T.Group();
+  scene.add(root);
+  const handle = new T.Mesh(
+    new T.CapsuleGeometry(0.006, 0.078, 8, 24).rotateZ(Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0xffffff }),
+  );
+  const notice = new T.Mesh(new T.PlaneGeometry(0.21, 0.036), lettering(""));
+  notice.visible = false;
+  root.add(handle, notice);
+  let rig: Rig,
+    applied = "",
+    pending: Snapshot | undefined,
+    angle = 0,
+    tilt = 0,
+    zoom = 1,
+    span = 0.32;
+  let drag: "move" | "steer" | "orbit" | undefined;
+  const xr = new Controls(root, handle, xrRotate);
+  const placementReady = xr.placement.load();
+  const desktop = () => !renderer.xr.isPresenting;
+  function fit() {
+    if (!desktop()) return;
+    const narrow = innerWidth < 751,
+      short = innerHeight < 600;
+    const fill = short ? 0.58 : narrow ? 0.41 : 0.574;
+    camera.position.set(
+      0,
+      narrow || short ? 0 : -span * 0.078,
+      span /
+        (2 *
+          Math.tan(Math.PI / 10) *
+          Math.min(fill, camera.aspect * (narrow ? 0.77 : 0.51)) *
+          zoom),
+    );
+    camera.quaternion.identity();
+    camera.updateProjectionMatrix();
+    el("zoom").textContent = Math.round(zoom * 100) + "%";
+  }
+  function reset() {
+    if (!desktop()) return;
+    root.userData.moved = false;
+    root.position.set(0, rig ? -rig.bounds.getCenter(new T.Vector3()).y : 0, 0);
+    root.rotation.set(-0.132, -0.28, 0.012);
+    zoom = 1;
+    angle = tilt = 0;
+    fit();
+  }
+  reset();
+  window.addEventListener("resize", () => requestAnimationFrame(fit));
+  renderer.xr.addEventListener("sessionend", () => {
+    xr.reset();
+    requestAnimationFrame(reset);
+  });
+  renderer.xr.addEventListener("sessionstart", () => {
+    drag = undefined;
+    xr.reset();
+    angle = tilt = 0;
+  });
+  world.onXRFrame((frame, dt) => {
+    const space = renderer.xr.getReferenceSpace();
+    if (space && rig) xr.frame(frame, space, rig);
+    tick(dt);
+  });
+  const labels = {
+    stick: "Flight stick",
+    wheel: "Racing wheel",
+    handlebar: "Handlebars",
+  };
+  function apply(s: Snapshot) {
+    const key = s.draft ? s.taskId + "-" + s.draft : String(s.revision);
+    if (key === applied) {
+      pending = undefined;
+      return;
+    }
+    if (drag || xr.busy) {
+      pending = s;
+      return;
+    }
+    let next: Rig;
+    try {
+      next = build(s.model);
+    } catch (e) {
+      status("Preview failed");
+      console.error(e);
+      return;
+    }
+    if (rig?.design.type !== s.model.type) angle = tilt = 0;
+    if (rig) {
+      root.remove(rig.model);
+      rig.dispose();
+    }
+    rig = next;
+    root.add(rig.model);
+    applied = key;
+    const size = rig.bounds.getSize(new T.Vector3());
+    span = Math.max(size.x, size.y, 0.24);
+    const middle = rig.bounds.getCenter(new T.Vector3());
+    if (desktop() && !root.userData.moved) root.position.y = -middle.y;
+    handle.position.set(0, rig.bounds.min.y - 0.029, 0.009);
+    notice.position.copy(handle.position);
+    notice.position.y -= 0.034;
+    el("name").textContent = s.model.name;
+    el("kind").textContent = labels[s.model.type];
+    el("metric").textContent = s.model.type === "stick" ? "Roll" : "Steering";
+    el("version").textContent = s.draft
+      ? "Draft " + s.draft
+      : "Revision " + String(s.revision).padStart(2, "0");
+    hint.textContent =
+      s.model.type === "wheel"
+        ? "Drag the rim to steer"
+        : "Drag the control to move";
+    fit();
+  }
+  let message = "";
+  function status(text: string, online = false) {
+    el("status").textContent = text;
+    el("status").classList.toggle("online", online);
+    const label = online ? "" : text;
+    if (label === message) return;
+    message = label;
+    notice.visible = !!label;
+    notice.material.map?.dispose();
+    notice.material.dispose();
+    notice.material = lettering(label, "#ffb080", 6);
+  }
+  let delay = 500;
+  function connect() {
+    const ws = new WebSocket(
+      (location.protocol === "https:" ? "wss://" : "ws://") +
+        location.host +
+        "/ws",
+    );
+    ws.onmessage = (e) => {
+      delay = 500;
+      const s: Snapshot = JSON.parse(e.data);
+      const text = (
+        {
+          queued: "Queued",
+          running: "Designing…",
+          failed: "Edit failed",
+          validating: "Checking…",
+        } as Record<string, string>
+      )[s.status];
+      status(text || "Connected", !text);
+      apply(s);
+    };
+    ws.onclose = () => {
+      status("Reconnecting");
+      setTimeout(connect, delay);
+      delay = Math.min(8000, delay * 2);
+    };
+  }
+  const dial = el("degrees"),
+    needle = document.querySelector<HTMLElement>(".scale i")!;
+  function tick(dt: number) {
+    if (!rig) return;
+    if (pending && !xr.busy && !drag) {
+      const latest = pending;
+      pending = undefined;
+      apply(latest);
+    }
+    if (drag !== "steer" && !xr.grips.size) {
+      const ease = Math.exp(-rig.design.spring * dt);
+      angle *= ease;
+      tilt *= ease;
+    }
+    angle = clamp(angle, rig.design.limit);
+    tilt = clamp(tilt, rig.design.limit);
+    rig.steer(angle, tilt);
+    if (desktop()) {
+      const value = Math.round(-angle) + "°";
+      if (dial.textContent !== value) {
+        dial.textContent = value;
+        needle.style.left = 50 - (48 * angle) / rig.design.limit + "%";
+      }
+    }
+  }
+  let last = 0;
+  function animate(t: number) {
+    if (desktop()) tick(Math.min(0.05, (t - last) / 1000));
+    last = t;
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+  const canvas = renderer.domElement,
+    ray = new T.Raycaster();
+  const pointer = new T.Vector2();
+  let x = 0,
+    y = 0,
+    theta = 0;
+  function aim(e: PointerEvent) {
+    pointer.set(
+      (e.clientX / innerWidth) * 2 - 1,
+      1 - (e.clientY / innerHeight) * 2,
+    );
+    ray.setFromCamera(pointer, camera);
+    const pivot = rig.joint.getWorldPosition(new T.Vector3()).project(camera);
+    return Math.atan2(
+      pointer.y - pivot.y,
+      (pointer.x - pivot.x) * camera.aspect,
+    );
+  }
+  canvas.onpointerdown = (e) => {
+    if (!rig || drag || !desktop()) return;
+    theta = aim(e);
+    x = e.clientX;
+    y = e.clientY;
+    const hit = ray.intersectObject(handle).length;
+    drag = hit
+      ? "move"
+      : ray.intersectObject(rig.model).length
+        ? "steer"
+        : "orbit";
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (!rig || !desktop()) return;
+    if (drag && !canvas.hasPointerCapture(e.pointerId)) return;
+    const a = aim(e);
+    if (!drag) {
+      handle.scale.setScalar(ray.intersectObject(handle).length ? 1.18 : 1);
+      return;
+    }
+    const dx = e.clientX - x,
+      dy = e.clientY - y;
+    if (drag === "move") {
+      const k = (2 * camera.position.z * Math.tan(Math.PI / 10)) / innerHeight;
+      root.position.x = clamp(root.position.x + dx * k, k * innerWidth * 0.42);
+      root.position.y = clamp(root.position.y - dy * k, k * innerHeight * 0.42);
+      root.userData.moved = true;
+    } else if (drag === "orbit") {
+      root.rotation.y += dx * 0.008;
+      root.rotation.x = clamp(root.rotation.x + dy * 0.008, 1.4);
+    } else if (rig.design.type === "wheel")
+      xrRotate(
+        (Math.atan2(Math.sin(a - theta), Math.cos(a - theta)) * 180) / Math.PI,
+        0,
+      );
+    else xrRotate(-dx * 0.35, dy * 0.35);
+    theta = a;
+    x = e.clientX;
+    y = e.clientY;
+  };
+  function xrRotate(a: number, b: number) {
+    angle = clamp(angle + a, rig.design.limit);
+    tilt = clamp(tilt + b, rig.design.limit);
+  }
+  canvas.onlostpointercapture = () => {
+    drag = undefined;
+  };
+  canvas.ondblclick = reset;
+  function setZoom(z: number) {
+    zoom = Math.min(2, Math.max(0.5, z));
+    fit();
+  }
+  canvas.onwheel = (e) => setZoom(zoom * Math.exp(-e.deltaY * 0.001));
+  el("plus").onclick = () => setZoom(zoom + 0.1);
+  el("minus").onclick = () => setZoom(zoom - 0.1);
+  el("zoom").onclick = () => setZoom(1);
+  el("reset").onclick = reset;
+  el("expand").onclick = () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen();
+  const dialog = el("dialog") as HTMLDialogElement;
+  el("help").onclick = () => dialog.showModal();
+  el("forget").onclick = async () => {
+    if (!desktop()) return;
+    await xr.placement.forget();
+    el("forget").textContent = "Placement reset";
+  };
+  const supported = await navigator.xr
+    ?.isSessionSupported("immersive-ar")
+    .catch(() => false);
+  if (!supported)
+    el("support").textContent =
+      "Open this site in Meta Quest Browser over HTTPS or localhost to enter mixed reality.";
+  el("enter").onclick = () => {
+    if (!supported || !rig) {
+      dialog.showModal();
+      return;
+    }
+    world.launchXR();
+    const watch = setInterval(() => {
+      if (!world.sessionRequestPending) {
+        clearInterval(watch);
+        if (!world.session) {
+          el("support").textContent =
+            "Could not start MR. Check browser permissions and try again.";
+          dialog.showModal();
+        }
+      }
+    }, 500);
+  };
+  const response = await fetch("/api/rig");
+  if (!response.ok) throw Error("Failed to load design");
+  const initial = await response.json();
+  await placementReady;
+  apply({ ...initial, draft: 0 });
+  connect();
+}
+start().catch((e) => {
+  console.error(e);
+  hint.textContent = "Unable to load rig. Check WebGL and reconnect.";
+  el("name").textContent = "Offline";
+});

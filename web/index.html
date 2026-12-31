@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Riglab • Mixed Reality</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff6124' d='M10 5h6L6 27H0zm9 0h6L15 27H9zm9 0h4L24 27h-6z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="floor"></div>
+    <div id="view"></div>
+    <header>
+      <div class="brand"><i></i><i></i><i></i>RIGLAB</div>
+      <div class="right">
+        <span id="status" aria-live="polite">Connecting</span>
+        <button id="enter">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M3 7Q3 5 6 5H18Q21 5 21 7L22 15Q22 19 18 19H16L13 16Q12 15 11 16L8 19H6Q2 19 2 15Z"
+            />
+            <circle cx="7.5" cy="12" r="1.5" />
+            <circle cx="16.5" cy="12" r="1.5" /></svg
+          >Enter MR
+        </button>
+      </div>
+    </header>
+    <section>
+      <div class="eyebrow"><span id="kind">RACING WHEEL</span></div>
+      <h1 id="name">Loading…</h1>
+      <div class="version" id="version"></div>
+    </section>
+    <div id="hint" role="status">Drag the rim to steer</div>
+    <footer>
+      <div id="gauge">
+        <small id="metric">Steering</small><strong id="degrees">0°</strong>
+        <div class="scale"><i></i></div>
+      </div>
+      <div class="tools">
+        <button id="minus" title="Zoom out" aria-label="Zoom out">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="zoom" title="Reset zoom">100%</button>
+        <button id="plus" title="Zoom in" aria-label="Zoom in">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+        <button id="reset" title="Reset view" aria-label="Reset view">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 10a8.3 8.3 0 1 1 1.4 7 M4 4v6h6" />
+          </svg>
+        </button>
+        <button id="expand" title="Fullscreen" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" />
+          </svg>
+        </button>
+      </div>
+      <button id="help">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9 9a3 3 0 1 1 4 3l-1 1v1m0 3h.01" /></svg
+        >Controls
+      </button>
+    </footer>
+    <dialog id="dialog">
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <h2>Rig controls</h2>
+      <p id="support"></p>
+      <h3>In mixed reality</h3>
+      <p>
+        Pinch the white bar or hold the grip button to move the rig. Rotate your
+        wrist to tilt it. Release to save placement. Grab the control with one
+        or both hands to operate it.
+      </p>
+      <h3>In the browser</h3>
+      <p>
+        Drag the control to steer, drag the white bar to move, or drag empty
+        space to orbit. Scroll to zoom. Double-click to reset the view.
+      </p>
+      <button id="forget">Reset saved MR placement</button>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
