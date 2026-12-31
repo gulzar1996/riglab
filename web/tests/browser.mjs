@@ -66,6 +66,13 @@ device.installRuntime({forceInstall:true})
   });
   await p.goto(base);
   await p.waitForSelector("#status.online");
+  const slider = p.locator("#sensitivity");
+  await slider.press("ArrowRight");
+  assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
+    "1.05",
+  );
   await p.mouse.move(746, 400);
   await p.mouse.down();
   await p.mouse.move(722, 296, { steps: 5 });
@@ -217,6 +224,8 @@ device.installRuntime({forceInstall:true})
     await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
     "2",
   );
+  assert.equal(await slider.inputValue(), "2");
+  assert.equal(await p.textContent("#sensitivity-value"), "2.00×");
   // Re-grab the stick's movement handle at the saved horizontal offset.
   await p.evaluate(() => {
     const c = device.controllers.right;

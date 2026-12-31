@@ -423,8 +423,9 @@ async function start() {
     y = e.clientY;
   };
   function xrRotate(a: number, b: number) {
-    angle = clamp(angle + a, rig.design.limit);
-    tilt = clamp(tilt + b, rig.design.limit);
+    const gain = desktop() ? sensitivity.value : 1;
+    angle = clamp(angle + a * gain, rig.design.limit);
+    tilt = clamp(tilt + b * gain, rig.design.limit);
   }
   canvas.onlostpointercapture = () => {
     if (pressedControl) pressedControl.value = 0;

@@ -24,6 +24,16 @@ export class Sensitivity {
   ) {
     draw(this.value, false);
   }
+  private save(value: number) {
+    this.value = value;
+    try {
+      localStorage.setItem(key, String(value));
+    } catch {}
+  }
+  setFromPage(value: number) {
+    this.save(value);
+    this.draw(value, false);
+  }
   clear() {
     this.active = undefined;
     this.triggers.clear();
@@ -97,16 +107,12 @@ export class Sensitivity {
       }
       if (hit) {
         const step = Math.round((clamp(hit.x / halfTrack, 1) + 1) * 17.5);
-        this.value = (5 + step) / 20;
+        const next = (5 + step) / 20;
+        if (next !== this.value) this.save(next);
       }
     }
     this.triggers = triggers;
     if (this.active) hover = undefined;
-    if (before !== this.value) {
-      try {
-        localStorage.setItem(key, String(this.value));
-      } catch {}
-    }
     if (
       before !== this.value ||
       previous !== this.active ||
@@ -119,6 +125,9 @@ export class Sensitivity {
 }
 
 export function createSensitivity() {
+  const input = document.querySelector<HTMLInputElement>("#sensitivity")!;
+  const output =
+    document.querySelector<HTMLOutputElement>("#sensitivity-value")!;
   const canvas = document.createElement("canvas");
   canvas.width = 1040;
   canvas.height = 320;
@@ -138,11 +147,14 @@ export function createSensitivity() {
     }),
   );
   mesh.visible = false;
-  return new Sensitivity(mesh, (value, active, hover) => {
+  const control = new Sensitivity(mesh, (value, active, hover) => {
+    if (input.valueAsNumber !== value) input.valueAsNumber = value;
+    const label = value.toFixed(2) + "×";
+    if (output.value !== label) output.value = label;
     ctx.clearRect(0, 0, 260, 80);
     ctx.beginPath();
     ctx.roundRect(5, 5, 250, 50, 25);
-    ctx.fillStyle = active ? "rgba(110,116,124,.8)" : "rgba(140,145,152,.55)";
+    ctx.fillStyle = active ? "rgba(110,116,124,.8)" : "rgba(80,85,92,.72)";
     ctx.fill();
     function dot(x: number, radius: number, color: string) {
       ctx.beginPath();
@@ -159,8 +171,10 @@ export function createSensitivity() {
     ctx.textAlign = "center";
     ctx.shadowColor = "#000";
     ctx.shadowBlur = 10;
-    ctx.fillText("Sensitivity   " + value.toFixed(2) + "×", 130, 71);
+    ctx.fillText("Sensitivity   " + label, 130, 71);
     ctx.shadowBlur = 0;
     map.needsUpdate = true;
   });
+  input.oninput = () => control.setFromPage(input.valueAsNumber);
+  return control;
 }
