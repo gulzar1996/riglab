@@ -80,9 +80,10 @@ window.SpeechRecognition=class {
   });
   await p.goto(base);
   await p.waitForSelector("#status.online");
-  const intro = await p.locator("main.ready").evaluate(async (main) => {
+  const entrance = await p.locator("main.ready").evaluate(async (main) => {
     const animations = main.getAnimations({ subtree: true });
-    const timings = animations.map(({ effect, id }) => ({
+    const timings = animations.map(({ effect, id, animationName }) => ({
+      animationName,
       target: id || effect.target.id || effect.target.tagName,
       delay: effect.getComputedTiming().delay,
       end: effect.getComputedTiming().endTime,
@@ -90,6 +91,10 @@ window.SpeechRecognition=class {
     await Promise.all(animations.map((animation) => animation.finished));
     return timings;
   });
+  const icons = entrance.filter((a) => a.animationName === "controller-in");
+  assert.equal(icons.length, 3);
+  assert.ok(icons[0].delay < icons[1].delay && icons[1].delay < icons[2].delay);
+  const intro = entrance.filter((a) => a.animationName !== "controller-in");
   assert.deepEqual(
     intro.map((a) => a.target),
     ["intro", "DIV", "view", "designer-in"],
