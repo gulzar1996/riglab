@@ -178,14 +178,6 @@ sup {
   margin: 14px 0;
   font: 14px system-ui;
 }
-@media (max-width: 750px) {
-  #help {
-    font-size: 13px;
-  }
-  body:not(.quest) .actions {
-    gap: 0;
-  }
-}
 #owner {
   width: 44px;
   border-radius: 50%;
@@ -354,7 +346,7 @@ p {
   color: #ad3022;
 }
 body:not(.quest) #enter,
-.quest :is(main h1, main .poster, footer, #monitor, #help, #status) {
+.quest :is(main h1, main .poster, footer, #monitor, #status) {
   display: none;
 }
 .quest header {

@@ -338,11 +338,10 @@ send(data){
     navigator.getGamepads().some((p) => p?.buttons[7].pressed),
   );
   const preview = await context.newPage();
-  await preview.goto(base);
+  await preview.goto(base + "/#controls");
   await preview.waitForFunction(
     () => document.querySelector("#name").textContent !== "Loading…",
   );
-  await preview.click("#help");
   await preview.locator("#wasd").click();
   await q.waitForFunction(() => document.querySelector("#wasd").checked);
   await keyboard.bringToFront();

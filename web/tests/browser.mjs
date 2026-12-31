@@ -156,7 +156,10 @@ window.SpeechRecognition=class {
   await p.mouse.dblclick(120, 400);
   assert.equal(await p.locator("#brief").count(), 0);
 
-  assert.ok(await p.locator("#help").isVisible());
+  assert.equal(
+    await p.getByRole("button", { name: "Controls", exact: true }).count(),
+    0,
+  );
   assert.ok(await p.locator("#monitor").isHidden());
   assert.equal(await p.getAttribute("#owner", "title"), null);
   await p.click("#owner");
@@ -241,7 +244,8 @@ window.SpeechRecognition=class {
   await p.unroute("**/api/owner/check");
   await unlock();
   assert.equal(await bar.locator('[aria-label="Settings"]').count(), 0);
-  await p.click("#help");
+  await p.goto(base + "/#controls");
+  await p.waitForSelector("#dialog[open]");
   await p.locator("#wasd").check();
   await slider.press("ArrowRight");
   await p.click("#dialog [aria-label=Close]");
@@ -467,7 +471,8 @@ window.SpeechRecognition=class {
   await p.evaluate(() => device.activeSession.end());
   assert.equal(await bar.locator('[aria-label="Settings"]').count(), 0);
   assert.ok(await p.locator("#monitor").isHidden());
-  await p.click("#help");
+  await p.goto(base + "/#controls");
+  await p.waitForSelector("#dialog[open]");
   assert.ok(await p.locator("#monitor").isVisible());
   await p.click("#forget");
   await p.waitForFunction(

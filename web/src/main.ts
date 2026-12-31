@@ -522,7 +522,19 @@ async function start() {
     fit();
   };
   const dialog = el("dialog") as HTMLDialogElement;
-  el("help").onclick = () => dialog.showModal();
+  if (!quest) {
+    const openControls = () => {
+      if (location.hash !== "#controls") return;
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      dialog.showModal();
+    };
+    window.addEventListener("hashchange", openControls);
+    openControls();
+  }
   el("forget").onclick = async () => {
     if (!desktop()) return;
     await xr.placement.forget();
