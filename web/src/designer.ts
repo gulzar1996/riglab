@@ -239,16 +239,17 @@ export class Designer {
     this.page = 0;
     this.pages = [];
     if (prompt) {
+      const { columns, rows } = this.bot.display;
       let line = "";
       const lines: string[] = [];
       for (const word of prompt.split(/\s+/)) {
-        if (line && line.length + word.length + 1 > 13) {
+        if (line && line.length + word.length + 1 > columns) {
           lines.push(line);
           line = "";
         }
         if (line) line += " ";
         for (const letter of word) {
-          if (line.length + letter.length > 13) {
+          if (line.length + letter.length > columns) {
             lines.push(line);
             line = "";
           }
@@ -256,8 +257,8 @@ export class Designer {
         }
       }
       lines.push(line);
-      for (let i = 0; i < lines.length; i += 4)
-        this.pages.push(lines.slice(i, i + 4));
+      for (let i = 0; i < lines.length; i += rows)
+        this.pages.push(lines.slice(i, i + rows));
     }
     const focused = document.activeElement?.id;
     this.bot.review(!!prompt);
@@ -509,6 +510,7 @@ export class Designer {
   session(active: boolean) {
     this.cancel();
     this.xr = active;
+    this.bot.setXR(active);
     this.placed = false;
     this.hover = undefined;
     this.down.clear();

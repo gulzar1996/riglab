@@ -4,6 +4,22 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export type Action = "build" | "confirm" | "discard" | "page";
+const browserDisplay = {
+  scale: 2.1,
+  font: 66,
+  baseline: 93,
+  spacing: 80,
+  columns: 13,
+  rows: 4,
+};
+const xrDisplay = {
+  scale: 2.6,
+  font: 44,
+  baseline: 65,
+  spacing: 57,
+  columns: 20,
+  rows: 6,
+};
 export function makeBot() {
   const root = new T.Group(),
     body = new T.Group(),
@@ -96,8 +112,7 @@ export function makeBot() {
   box(head, navy, 80, -3, 0, 32, 18, 18, 6);
   const terminal = new T.Group();
   head.add(terminal);
-  terminal.position.set(232, 12, 0);
-  terminal.scale.set(2.1, 2.1, 1);
+
   box(terminal, blue, 0, 0, 0, 140, 111, 34, 16);
   box(terminal, ink, 0, 0, 14, 126, 97, 14, 7);
   for (const sign of [-1, 1]) {
@@ -195,6 +210,20 @@ export function makeBot() {
   let last = "",
     previous = 0,
     press = 0;
+  let display = browserDisplay;
+  function setXR(active: boolean) {
+    display = active ? xrDisplay : browserDisplay;
+    const { scale } = display;
+    // Keep the left edge attached to the head and the bottom clear of the hand.
+    terminal.position.set(
+      85 + 70 * scale,
+      12 + 55.5 * (scale - browserDisplay.scale),
+      0,
+    );
+    terminal.scale.set(scale, scale, 1);
+    last = "";
+  }
+  setXR(false);
   function animate(
     ms: number,
     lines: string[],
@@ -251,11 +280,25 @@ export function makeBot() {
     ctx.fillRect(0, 0, 576, 432);
     ctx.fillStyle = "#78ffca";
     ctx.fillRect(12, 10, 552, 6);
-    ctx.font = "bold 66px monospace";
+    ctx.font = `bold ${display.font}px monospace`;
     content
       .split("\n")
-      .forEach((line, i) => ctx.fillText(line, 12, 93 + i * 80, 552));
+      .forEach((line, i) =>
+        ctx.fillText(line, 12, display.baseline + i * display.spacing, 552),
+      );
     map.needsUpdate = true;
   }
-  return { root, body, cap, screen, cursor, animate, review };
+  return {
+    root,
+    body,
+    cap,
+    screen,
+    cursor,
+    animate,
+    review,
+    setXR,
+    get display() {
+      return display;
+    },
+  };
 }
