@@ -157,8 +157,19 @@ sup {
   transform: translateY(-0.46em);
   margin-right: 0.25em;
 }
-body:has(#sensitivity-control[hidden]) #help {
-  display: none;
+#dialog #sensitivity-control {
+  position: static;
+  color: white;
+  margin: 14px 0;
+  font: 14px system-ui;
+}
+@media (max-width: 750px) {
+  #help {
+    font-size: 13px;
+  }
+  body:not(.quest) .actions {
+    gap: 0;
+  }
 }
 #owner {
   width: 44px;
@@ -488,7 +499,7 @@ body:not(.quest) #quest-owner {
   outline: 1px solid white;
   outline-offset: -3px;
 }
-#library:has(#sensitivity-control[hidden])
+#library.compact
   #library-buttons
   button:is(:hover:not(:disabled), :focus-visible) {
   background: #0000000a;

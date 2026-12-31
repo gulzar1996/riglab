@@ -1,4 +1,5 @@
 import * as T from "three";
+import { quest } from "./pad.ts";
 import { build, type Design } from "./model.ts";
 
 export const labels = {
@@ -125,8 +126,9 @@ export class Library {
     private renderer: T.WebGLRenderer,
     private scene: T.Scene,
   ) {
+    if (!quest) document.getElementById("monitor")!.before(this.panel);
     const close = () => {
-      if (!this.browsing) return;
+      if (!quest) this.settings = false;
       this.browsing = false;
       this.redraw();
     };
@@ -279,7 +281,9 @@ export class Library {
   }
   draw(ctx: CanvasRenderingContext2D, hover?: string) {
     this.actions = [];
-    this.panel.hidden = !this.settings;
+    const xr = this.renderer.xr.isPresenting;
+    const showSettings = quest || xr;
+    this.panel.hidden = quest && !this.settings;
     const state = this.state,
       active = state?.controllers.find((c) =>
         c.versions.includes(state.revision),
@@ -378,11 +382,19 @@ export class Library {
       text("Cancel", 94, 104, 15, 140);
       text("Delete", 266, 104, 15, 140, "#ff986e");
     } else {
-      action(this.settings ? "Controllers" : "Settings", 310, 5, 45, 43, () => {
-        this.browsing = false;
-        this.settings = !this.settings;
-        this.redraw();
-      });
+      if (showSettings)
+        action(
+          this.settings ? "Controllers" : "Settings",
+          310,
+          5,
+          45,
+          43,
+          () => {
+            this.browsing = false;
+            this.settings = !this.settings;
+            this.redraw();
+          },
+        );
       if (this.settings) {
         document.getElementById("library-title")!.textContent = "Settings";
       } else {
@@ -391,9 +403,9 @@ export class Library {
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
         const canDelete = active && !active.protected;
-        const xr = this.renderer.xr.isPresenting;
-        const arrow = xr ? 42 : 32;
-        const nextX = (canDelete ? 262 : 306) - arrow;
+        const arrow = showSettings && !xr ? 32 : 42;
+        const right = showSettings ? 306 : 358;
+        const nextX = right - (canDelete ? 44 : 0) - arrow;
         const prevX = xr ? 2 : nextX - 64 - arrow;
         const nameX = xr ? 44 : arrow;
         const nameEnd = xr ? nextX - 64 : prevX - arrow;
@@ -437,7 +449,7 @@ export class Library {
         if (canDelete)
           action(
             "Delete controller",
-            264,
+            right - 42,
             5,
             43,
             43,
@@ -483,8 +495,9 @@ export class Library {
         ctx.fillText(title, (nameX + nameEnd) / 2, 27, nameEnd - nameX - 4);
         ctx.fillText(subtitle, nextX - 32, 27, 62);
         ctx.fillStyle = "#dedede";
-        for (const x of [xr ? nameEnd : prevX, nextX + arrow + 1])
-          ctx.fillRect(x, 17, 0.8, 18);
+        ctx.fillRect(xr ? nameEnd : prevX, 17, 0.8, 18);
+        if (showSettings || canDelete)
+          ctx.fillRect(nextX + arrow + 1, 17, 0.8, 18);
         ctx.restore();
         document.getElementById("library-title")!.textContent =
           title + " " + subtitle;

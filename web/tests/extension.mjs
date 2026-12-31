@@ -342,7 +342,7 @@ send(data){
   await preview.waitForFunction(
     () => document.querySelector("#name").textContent !== "Loading…",
   );
-  await preview.locator('[aria-label="Settings"]').click();
+  await preview.click("#help");
   await preview.locator("#wasd").click();
   await q.waitForFunction(() => document.querySelector("#wasd").checked);
   await keyboard.bringToFront();

@@ -111,7 +111,7 @@ window.SpeechRecognition=class {
   const compact = await bar.boundingBox();
   assert.ok(compact.height < compact.width / 6);
   assert.equal(await bar.getByRole("button", { name: /browse/i }).count(), 0);
-  for (const fraction of [0.25, 0.67]) {
+  for (const fraction of [0.25, 0.79]) {
     await p.mouse.click(
       compact.x + compact.width * fraction,
       compact.y + compact.height / 2,
@@ -156,7 +156,7 @@ window.SpeechRecognition=class {
   await p.mouse.dblclick(120, 400);
   assert.equal(await p.locator("#brief").count(), 0);
 
-  assert.ok(await p.locator("#help").isHidden());
+  assert.ok(await p.locator("#help").isVisible());
   assert.ok(await p.locator("#monitor").isHidden());
   assert.equal(await p.getAttribute("#owner", "title"), null);
   await p.click("#owner");
@@ -240,9 +240,11 @@ window.SpeechRecognition=class {
   await p.click("#owner");
   await p.unroute("**/api/owner/check");
   await unlock();
-  await p.locator('[aria-label="Settings"]').click();
+  assert.equal(await bar.locator('[aria-label="Settings"]').count(), 0);
+  await p.click("#help");
   await p.locator("#wasd").check();
   await slider.press("ArrowRight");
+  await p.click("#dialog [aria-label=Close]");
   assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
   assert.equal(
     await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
@@ -301,13 +303,10 @@ window.SpeechRecognition=class {
   await p.waitForFunction(
     async () => !!(await (await fetch("/api/placement")).json()),
   );
-  // The settings icon stays in place when the mode changes.
+  // The gear is available inside MR.
   await point(0.282, -0.49, 1);
   await point(0.282, -0.49, 0);
-  assert.ok(await slider.isHidden());
-  await point(0.282, -0.49, 1);
-  await point(0.282, -0.49, 0);
-  assert.ok(await slider.isVisible());
+  assert.equal(await bar.locator('[aria-label="Controllers"]').count(), 1);
   // Drag beyond both ends of the slider on the repositioned rig.
   await point(0.13, -0.49, 1);
   await point(-0.02, -0.49, 1);
@@ -463,7 +462,7 @@ window.SpeechRecognition=class {
   );
   assert.ok(Math.abs(savedAgain.position[0] - 0.17) < 0.005);
   await p.evaluate(() => device.activeSession.end());
-  await p.locator('[aria-label="Settings"]').click();
+  assert.equal(await bar.locator('[aria-label="Settings"]').count(), 0);
   assert.ok(await p.locator("#monitor").isHidden());
   await p.click("#help");
   assert.ok(await p.locator("#monitor").isVisible());
@@ -476,7 +475,7 @@ window.SpeechRecognition=class {
     null,
   );
   await p.click("#dialog [aria-label=Close]");
-  await p.locator('[aria-label="Controllers"]').click();
+
   const peer = await b.newPage();
   await peer.goto(base);
   await peer.waitForSelector("#status.online");
