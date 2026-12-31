@@ -1,6 +1,7 @@
 import { clamp } from "./motion.ts";
 import type { Rig } from "./model.ts";
-export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
+export const quest =
+  globalThis.document?.body?.classList.contains("quest") ?? false;
 export const empty = () => Array<number>(17).fill(0);
 export type State = {
   wasd: boolean;

@@ -316,6 +316,10 @@ p {
   position: fixed;
   left: -1000px;
 }
+.quest.starting {
+  background: #17191c;
+  visibility: hidden;
+}
 .quest #owner {
   display: none;
 }

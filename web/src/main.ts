@@ -22,8 +22,11 @@ type Snapshot = {
   startedAt?: number;
 };
 
+function showPage() {
+  document.body.classList.remove("starting");
+}
+
 async function start() {
-  document.body.classList.toggle("quest", quest);
   const form = el("mac-connect") as HTMLFormElement;
   const code = el("mac-code") as HTMLInputElement;
   const page = new URL(location.href);
@@ -56,9 +59,11 @@ async function start() {
     el("enter").click();
   };
   const autoEnter = quest && isMacPage(page) && location.hash !== "#mac";
+  if (!autoEnter) showPage();
   const supported = await navigator.xr
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
+  if (!supported) showPage();
   let inputNotice = "Mac offline";
   const sender = new Sender((label) => {
       inputNotice = label;
@@ -171,6 +176,7 @@ async function start() {
   reset();
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
+    showPage();
     sender.stop();
     inputNotice = "Mac offline";
     buttons = empty();
@@ -502,28 +508,33 @@ async function start() {
       dialog.showModal();
       return;
     }
+    launch(false);
+  };
+  function launch(automatic: boolean) {
     world.launchXR();
     const watch = setInterval(() => {
       if (!world.sessionRequestPending) {
         clearInterval(watch);
         if (!world.session) {
+          showPage();
+          if (automatic) return;
           el("support").textContent =
             "Could not start MR. Check browser permissions and try again.";
           dialog.showModal();
         }
       }
     }, 500);
-  };
+  }
   const response = await fetch("/api/rig");
   if (!response.ok) throw Error("Failed to load design");
   const initial = await response.json();
   await placementReady;
   apply({ ...initial, draft: 0 });
   connect();
-  if (autoEnter && supported && !world.session && !world.sessionRequestPending)
-    world.launchXR();
+  if (autoEnter && supported && !world.session) launch(true);
 }
 start().catch((e) => {
+  showPage();
   console.error(e);
   hint.textContent = "Unable to load rig. Check WebGL and reconnect.";
   el("name").textContent = "Offline";

@@ -11,6 +11,13 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <script>
+      // Choose the headset layout before any desktop content can paint.
+      if (/OculusBrowser|\bQuest\b/i.test(navigator.userAgent)) {
+        document.body.classList.add("quest", "starting");
+        setTimeout(() => document.body.classList.remove("starting"), 15000);
+      }
+    </script>
     <main>
       <div class="poster">
         <div class="caption">

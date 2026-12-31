@@ -345,13 +345,28 @@ send(data){
       ),
   );
   if (managed) {
-    await q.goto("https://127.0.0.1:" + input + "/mac/");
+    // Hold the bundle so the first paint is observable before IWSDK starts.
+    const bundle = "**/assets/*.js";
+    const gate = Promise.withResolvers();
+    await q.route(bundle, async (route) => {
+      await gate.promise;
+      await route.continue();
+    });
+    await q.goto("https://127.0.0.1:" + input + "/mac/", {
+      waitUntil: "commit",
+    });
+    await q.waitForSelector("#enter", { state: "attached" });
+    assert.ok(await q.locator(".poster").isHidden());
+    assert.ok(await q.locator("#enter").isHidden());
+    gate.resolve();
     await q.waitForFunction(() => window.sent);
     assert.equal(
       await q.evaluate(() => window.inputURL),
       "wss://127.0.0.1:" + input + "/input",
     );
+    assert.ok(await q.locator("#enter").isHidden());
     await q.evaluate(() => device.activeSession.end());
+    await q.waitForSelector("#enter");
   }
   assert.equal(await game.locator("pre").count(), 1);
   console.log(
