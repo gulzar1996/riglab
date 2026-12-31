@@ -31,7 +31,8 @@ body {
   bottom: calc(100% + 1.3dvh);
   left: 1%;
 }
-#kind {
+#kind,
+.ticker {
   white-space: pre;
   text-align: center;
   text-transform: uppercase;
@@ -40,8 +41,27 @@ body {
     sans-serif;
   letter-spacing: -0.05em;
 }
-#kind.long {
+#kind.long,
+.ticker.long {
   font-size: min(14cqw, 16dvh);
+}
+.ticker {
+  position: absolute;
+  inset: 0;
+  text-align: left;
+  pointer-events: none;
+}
+.ticker > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1lh;
+  overflow-y: clip;
+  transform-origin: top left;
+}
+.ticker-glyph {
+  height: 1lh;
+  transform-origin: left;
 }
 h1,
 h2 {

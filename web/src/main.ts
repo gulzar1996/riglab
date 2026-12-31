@@ -6,6 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { build, lettering, type Design, type Rig } from "./model.ts";
 import { clamp } from "./motion.ts";
 import { Designer } from "./designer.ts";
+import { createTicker } from "./ticker.ts";
 import { Library, labels, type Catalog } from "./library.ts";
 import { createSensitivity } from "./sensitivity.ts";
 import { Controls } from "./xr.ts";
@@ -257,6 +258,7 @@ async function start() {
     }
     tick(dt);
   });
+  const updateTitle = createTicker(el("kind"));
   function apply(s: Snapshot) {
     const key = s.draft ? s.taskId + "-" + s.draft : String(s.revision);
     if (key === applied) {
@@ -293,11 +295,10 @@ async function start() {
     sensitivity.mesh.position.copy(handle.position);
     sensitivity.mesh.position.y -= 0.09;
     el("name").textContent = s.model.name;
-    const kind = el("kind");
-    kind.textContent = labels[s.model.type].replace(" ", "\n");
-    kind.classList.toggle(
-      "long",
+    updateTitle(
+      labels[s.model.type],
       s.model.type === "arcade" || s.model.type === "handlebar",
+      desktop() && !quest,
     );
     el("metric").textContent =
       s.model.type === "arcade"

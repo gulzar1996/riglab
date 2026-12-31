@@ -505,9 +505,28 @@ window.SpeechRecognition=class {
   const select = async (page, name) =>
     page.getByRole("button", { name, exact: true }).click();
   assert.equal(await p.textContent("#library-title"), "Flight stick V1 / 1");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await peer.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const layer = document.querySelector(".ticker");
+      if (!layer) return;
+      observer.disconnect();
+      window.tickerSeen = layer.getAnimations({ subtree: true }).length;
+    });
+    observer.observe(document.querySelector(".poster"), { childList: true });
+  });
   await select(p, "Previous controller type");
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
+  );
+  assert.ok(await peer.evaluate(() => window.tickerSeen > 1));
+  assert.equal(await p.locator(".ticker").count(), 0);
+  await peer.locator(".ticker").waitFor({ state: "detached" });
+  assert.equal(await peer.textContent("#kind"), "Racing\nwheel");
+  assert.ok(
+    await peer
+      .locator("#kind")
+      .evaluate((el) => getComputedStyle(el).opacity === "1"),
   );
   const type = await peer.locator("#library").boundingBox();
   await peer.mouse.move(type.x + type.width * 0.33, type.y + type.height / 2);
