@@ -103,13 +103,21 @@ window.SpeechRecognition=class {
     0,
   );
   assert.ok(await p.getByRole("button", { name: "Next version" }).isDisabled());
+  assert.ok(
+    await p.getByRole("button", { name: "Next controller type" }).isDisabled(),
+  );
+  assert.equal(await p.textContent("#library-title"), "Racing wheel V1 / 1");
   const bar = p.locator("#library");
   const compact = await bar.boundingBox();
   assert.ok(compact.height < compact.width / 6);
-  await p.getByRole("button", { name: "Browse controllers" }).click();
-  assert.ok((await bar.boundingBox()).height > compact.height * 2);
-  await p.getByRole("button", { name: "Apex GT" }).click();
-  assert.equal((await bar.boundingBox()).height, compact.height);
+  assert.equal(await bar.getByRole("button", { name: /browse/i }).count(), 0);
+  for (const fraction of [0.25, 0.67]) {
+    await p.mouse.click(
+      compact.x + compact.width * fraction,
+      compact.y + compact.height / 2,
+    );
+    assert.equal((await bar.boundingBox()).height, compact.height);
+  }
   const heading = await p.getByRole("heading", { level: 1 }).boundingBox();
   assert.ok(
     heading.y + heading.height < (await p.locator(".poster").boundingBox()).y,
@@ -474,13 +482,16 @@ window.SpeechRecognition=class {
   await peer.waitForSelector("#status.online");
   const select = async (page, name) =>
     page.getByRole("button", { name, exact: true }).click();
-  await select(p, "Browse controllers");
-  await select(p, "Apex GT");
+  assert.equal(await p.textContent("#library-title"), "Flight stick V1 / 1");
+  await select(p, "Previous controller type");
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
-  await select(peer, "Browse controllers");
-  await select(peer, "Apex Flight");
+  const type = await peer.locator("#library").boundingBox();
+  await peer.mouse.move(type.x + type.width * 0.33, type.y + type.height / 2);
+  await peer.mouse.down();
+  await peer.mouse.move(type.x + type.width * 0.15, type.y + type.height / 2);
+  await peer.mouse.up();
   await select(p, "Delete controller");
   await select(p, "Cancel");
   await select(p, "Delete controller");
@@ -488,8 +499,11 @@ window.SpeechRecognition=class {
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
-  await select(peer, "Browse controllers");
-  assert.equal(await peer.locator('[aria-label="Apex Flight"]').count(), 0);
+  assert.ok(
+    await peer
+      .getByRole("button", { name: "Next controller type" })
+      .isDisabled(),
+  );
   await peer.close();
   assert.deepEqual(errors, []);
   console.log(

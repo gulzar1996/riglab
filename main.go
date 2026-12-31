@@ -40,7 +40,7 @@ type State struct {
 }
 type server struct {
 	library         libraryState
-	names           map[int]string
+	models          map[int]modelInfo
 	mu              sync.Mutex
 	dir, token, cli string
 	timeout         time.Duration

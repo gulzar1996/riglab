@@ -23,14 +23,18 @@ type currentFile struct {
 }
 type controller struct {
 	Name      string `json:"name"`
+	Type      string `json:"type"`
 	Versions  []int  `json:"versions"`
 	Protected bool   `json:"protected"`
 }
 
-func modelName(r Rig) string {
-	var m struct{ Name string }
+type modelInfo struct{ Name, Type string }
+
+func describeModel(r Rig) modelInfo {
+	var m modelInfo
 	json.Unmarshal(r.Model, &m)
-	return strings.TrimSpace(m.Name)
+	m.Name = strings.TrimSpace(m.Name)
+	return m
 }
 func (s *server) revision(n int) (Rig, error) {
 	var r Rig
@@ -44,7 +48,7 @@ func (s *server) revision(n int) (Rig, error) {
 	return r, nil
 }
 func (s *server) loadLibrary() error {
-	s.names = map[int]string{}
+	s.models = map[int]modelInfo{}
 	files, err := os.ReadDir(s.path("revisions"))
 	if err != nil {
 		return err
@@ -55,22 +59,22 @@ func (s *server) loadLibrary() error {
 			continue
 		}
 		if r, e := s.revision(n); e == nil {
-			s.names[n] = modelName(r)
+			s.models[n] = describeModel(r)
 		}
 	}
-	s.names[s.published.Revision] = modelName(s.published)
+	s.models[s.published.Revision] = describeModel(s.published)
 	return nil
 }
 func (s *server) catalog() []controller {
 	groups := map[string]*controller{}
 	var ids []int
-	for n := range s.names {
+	for n := range s.models {
 		ids = append(ids, n)
 	}
 	sort.Ints(ids)
 	var list []*controller
 	for _, n := range ids {
-		name := s.names[n]
+		name := s.models[n].Name
 		key := strings.ToLower(name)
 		if groups[key] == nil {
 			c := &controller{Name: name, Protected: key == "apex gt"}
@@ -78,7 +82,12 @@ func (s *server) catalog() []controller {
 			list = append(list, c)
 		}
 		c := groups[key]
+		c.Type = s.models[n].Type
 		c.Versions = append(c.Versions, n)
+	}
+	// Other designs open at their newest revision. The selected one may be older.
+	if active, ok := s.models[s.published.Revision]; ok {
+		groups[strings.ToLower(active.Name)].Type = active.Type
 	}
 	out := make([]controller, len(list))
 	for i, c := range list {
@@ -107,8 +116,8 @@ func (s *server) commit(r Rig, l libraryState) error {
 	}
 	s.library = l
 	s.published = r
-	if s.names != nil {
-		s.names[r.Revision] = modelName(r)
+	if s.models != nil {
+		s.models[r.Revision] = describeModel(r)
 	}
 	return nil
 }
@@ -124,7 +133,7 @@ func (s *server) controllers(w http.ResponseWriter, r *http.Request) {
 func (s *server) getRevision(w http.ResponseWriter, r *http.Request) {
 	n, _ := strconv.Atoi(r.PathValue("revision"))
 	s.mu.Lock()
-	_, ok := s.names[n]
+	_, ok := s.models[n]
 	s.mu.Unlock()
 	if !ok {
 		http.NotFound(w, r)
@@ -154,7 +163,8 @@ func (s *server) changeController(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := body.Revision
-	name, ok := s.names[n]
+	info, ok := s.models[n]
+	name := info.Name
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -173,7 +183,8 @@ func (s *server) changeController(w http.ResponseWriter, r *http.Request) {
 			l.Archived[id] = true
 		}
 		n = 0
-		for id, label := range s.names {
+		for id, model := range s.models {
+			label := model.Name
 			if strings.EqualFold(label, name) {
 				l.Archived[id] = true
 			}
@@ -197,7 +208,7 @@ func (s *server) changeController(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for id := range l.Archived {
-		delete(s.names, id)
+		delete(s.models, id)
 	}
 	s.state = State{Rig: next, Status: "idle"}
 	s.sendLocked()

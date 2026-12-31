@@ -6,7 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { build, lettering, type Design, type Rig } from "./model.ts";
 import { clamp } from "./motion.ts";
 import { Designer } from "./designer.ts";
-import { Library, type Catalog } from "./library.ts";
+import { Library, labels, type Catalog } from "./library.ts";
 import { createSensitivity } from "./sensitivity.ts";
 import { Controls } from "./xr.ts";
 
@@ -257,12 +257,6 @@ async function start() {
     }
     tick(dt);
   });
-  const labels = {
-    stick: "Flight stick",
-    arcade: "Arcade controller",
-    wheel: "Racing wheel",
-    handlebar: "Handlebars",
-  };
   function apply(s: Snapshot) {
     const key = s.draft ? s.taskId + "-" + s.draft : String(s.revision);
     if (key === applied) {

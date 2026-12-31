@@ -31,7 +31,7 @@ func TestControllerLibrary(t *testing.T) {
 	defer h.Close()
 	const path = "/api/controllers"
 	catalog, _ := call(t, h, "GET", path, "", "", nil, 200)
-	if !strings.Contains(catalog, `"versions":[2,3]`) || strings.Count(catalog, "versions") != 3 {
+	if !strings.Contains(catalog, `"type":"wheel"`) || !strings.Contains(catalog, `"versions":[2,3]`) || strings.Count(catalog, "versions") != 3 {
 		t.Fatal(catalog)
 	}
 	change := func(method string, n, g int, name string, status int) {
@@ -57,7 +57,7 @@ func TestControllerLibrary(t *testing.T) {
 	change("POST", 1, 3, "", 204)
 	change("DELETE", 1, 4, "Apex GT", 403)
 	restored, err := openServer(s.dir, "owner")
-	if err != nil || restored.published.Revision != 1 || len(restored.names) != 3 || restored.library.Latest != 5 {
+	if err != nil || restored.published.Revision != 1 || len(restored.models) != 3 || restored.library.Latest != 5 {
 		t.Fatal("restart", err)
 	}
 	s.cli = s.path("mock")
@@ -70,7 +70,7 @@ func TestControllerLibrary(t *testing.T) {
 		t.Fatal(result)
 	}
 	s.jobs.Wait()
-	if s.published.Revision != 6 || len(s.names) != 4 {
+	if s.published.Revision != 6 || len(s.models) != 4 {
 		t.Fatal("branch lost history")
 	}
 }
@@ -104,7 +104,7 @@ func TestLibraryCustomSeed(t *testing.T) {
 	h := httptest.NewServer(s.routes())
 	defer h.Close()
 	call(t, h, "DELETE", "/api/controllers", `{"revision":1,"generation":1,"confirm":"Custom"}`, "", nil, 204)
-	if modelName(s.published) != "Apex GT" || s.library.Latest != 2 {
+	if describeModel(s.published).Name != "Apex GT" || s.library.Latest != 2 {
 		t.Fatal("missing protected fallback")
 	}
 }

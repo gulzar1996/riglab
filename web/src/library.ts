@@ -1,7 +1,18 @@
 import * as T from "three";
 import { build, type Design } from "./model.ts";
 
-type Entry = { name: string; versions: number[]; protected: boolean };
+export const labels = {
+  stick: "Flight stick",
+  arcade: "Arcade controller",
+  wheel: "Racing wheel",
+  handlebar: "Handlebars",
+};
+type Entry = {
+  type: Design["type"];
+  name: string;
+  versions: number[];
+  protected: boolean;
+};
 export type Catalog = {
   controllers: Entry[];
   generation: number;
@@ -113,7 +124,38 @@ export class Library {
   constructor(
     private renderer: T.WebGLRenderer,
     private scene: T.Scene,
-  ) {}
+  ) {
+    const close = () => {
+      if (!this.browsing) return;
+      this.browsing = false;
+      this.redraw();
+    };
+    renderer.xr.addEventListener("sessionstart", close);
+    renderer.xr.addEventListener("sessionend", close);
+    this.buttons.onpointerdown = (event) => {
+      if (
+        event.target !== this.buttons ||
+        !event.isPrimary ||
+        event.button !== 0
+      )
+        return;
+      const bounds = this.buttons.getBoundingClientRect();
+      const x = ((event.clientX - bounds.left) * 360) / bounds.width;
+      const previous = this.actions.find((a) => a.label === "Previous version");
+      if (!previous || renderer.xr.isPresenting) return;
+      const target = x < previous.x ? " controller type" : " version";
+      this.buttons.setPointerCapture(event.pointerId);
+      this.buttons.onpointerup = (end) => {
+        if (end.pointerId !== event.pointerId) return;
+        this.buttons.onpointerup = null;
+        const delta = end.clientX - event.clientX;
+        if (Math.abs(delta) < 24) return;
+        const direction = delta < 0 ? "Next" : "Previous";
+        const step = this.actions.find((a) => a.label === direction + target);
+        if (step && !step.disabled) step.run();
+      };
+    };
+  }
   update(s: Catalog) {
     const changed = this.state?.generation !== s.generation;
     if (this.state?.status === "offline")
@@ -244,6 +286,7 @@ export class Library {
       );
     const toolbar = !this.settings && !this.confirm;
     this.container.classList.toggle("compact", toolbar && !this.browsing);
+    this.wanted = [];
     const text = (
       label: string,
       x: number,
@@ -348,25 +391,49 @@ export class Library {
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
         const canDelete = active && !active.protected;
-        const nextX = canDelete ? 220 : 264;
-        action(
-          "Previous version",
-          2,
-          5,
-          42,
-          43,
-          () => step(-1),
-          this.busy || versions.length < 2,
-        );
-        action(
-          "Next version",
-          nextX,
-          5,
-          42,
-          43,
-          () => step(1),
-          this.busy || versions.length < 2,
-        );
+        const xr = this.renderer.xr.isPresenting;
+        const arrow = xr ? 42 : 32;
+        const nextX = (canDelete ? 262 : 306) - arrow;
+        const prevX = xr ? 2 : nextX - 64 - arrow;
+        const nameX = xr ? 44 : arrow;
+        const nameEnd = xr ? nextX - 64 : prevX - arrow;
+        const types = new Map<Entry["type"], number>();
+        for (const c of state?.controllers ?? []) {
+          const latest = c.versions.at(-1)!;
+          types.set(c.type, Math.max(types.get(c.type) ?? 0, latest));
+        }
+        const keys = [...types.keys()];
+        const stepType = (d: number) => {
+          if (!active || keys.length < 2) return;
+          const index =
+            (keys.indexOf(active.type) + d + keys.length) % keys.length;
+          void this.change(types.get(keys[index])!);
+        };
+        for (const d of [-1, 1]) {
+          const direction = d < 0 ? "Previous" : "Next";
+          const version = direction + " version";
+          if (!xr)
+            action(
+              direction + " controller type",
+              d < 0 ? 0 : nameEnd,
+              5,
+              arrow,
+              43,
+              () => stepType(d),
+              this.busy || keys.length < 2,
+              false,
+              icons[version],
+            );
+          action(
+            version,
+            d < 0 ? prevX : nextX,
+            5,
+            arrow,
+            43,
+            () => step(d),
+            this.busy || versions.length < 2,
+          );
+        }
         if (canDelete)
           action(
             "Delete controller",
@@ -381,7 +448,10 @@ export class Library {
             },
             this.busy,
           );
-        const title = this.error || active?.name || "Controllers";
+        const title =
+          this.error ||
+          (active && (xr ? active.name : labels[active.type])) ||
+          "Controllers";
 
         const subtitle =
           state?.status === "offline"
@@ -389,68 +459,35 @@ export class Library {
             : this.busy
               ? "Updating…"
               : "V" + (i + 1) + " / " + versions.length;
-        action(
-          "Browse controllers",
-          44,
-          5,
-          nextX - 44,
-          43,
-          () => {
-            this.browsing = !this.browsing;
-            this.redraw();
-          },
-          !active,
-          this.browsing,
-          "",
-        );
+        if (xr)
+          action(
+            "Controller library",
+            nameX,
+            5,
+            nextX - nameX,
+            43,
+            () => {
+              this.browsing = !this.browsing;
+              this.redraw();
+            },
+            !active,
+            this.browsing,
+            "",
+          );
         ctx.save();
         ctx.font = '16px "Helvetica Neue", Arial, sans-serif';
         ctx.letterSpacing = "-0.55px";
         ctx.textBaseline = "middle";
-        const versionWidth = Math.min(64, ctx.measureText(subtitle).width);
-        const nameWidth = ctx.measureText(title).width;
-        const available = nextX - 44 - versionWidth - 38;
-        const scaleWidth = Math.min(
-          64,
-          4 * Math.floor((available - nameWidth) / 4),
-        );
-        const ticks = scaleWidth >= 28 ? scaleWidth / 4 : 0;
-        const scaleX = nextX - ticks * 4 - 4;
-        const titleWidth = Math.min(nameWidth, available - ticks * 4);
-        const start = 44 + (scaleX - 44 - titleWidth - versionWidth - 28) / 2;
         ctx.fillStyle = "#111";
-        ctx.fillText(title, start, 27, titleWidth);
-        const caret = start + titleWidth + 8;
-        ctx.strokeStyle = "#555";
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        const dy = this.browsing ? -2 : 2;
-        ctx.moveTo(caret - 3.5, 26 - dy);
-        ctx.lineTo(caret, 26 + dy);
-        ctx.lineTo(caret + 3.5, 26 - dy);
-        ctx.stroke();
-        ctx.fillText(subtitle, caret + 14, 27, versionWidth);
-        if (ticks) {
-          for (let t = 0; t <= ticks; t++) {
-            ctx.fillStyle = "#aaa";
-            ctx.fillRect(scaleX + 4 * t, 23, 0.9, 6);
-          }
-          if (i >= 0) {
-            const fraction =
-              versions.length === 1 ? 0.5 : i / (versions.length - 1);
-            ctx.fillStyle = "#111";
-            ctx.fillRect(
-              scaleX + Math.round(fraction * ticks) * 4 - 0.5,
-              21,
-              2,
-              10,
-            );
-          }
-        }
+        ctx.textAlign = "center";
+        ctx.fillText(title, (nameX + nameEnd) / 2, 27, nameEnd - nameX - 4);
+        ctx.fillText(subtitle, nextX - 32, 27, 62);
+        ctx.fillStyle = "#dedede";
+        for (const x of [xr ? nameEnd : prevX, nextX + arrow + 1])
+          ctx.fillRect(x, 17, 0.8, 18);
         ctx.restore();
         document.getElementById("library-title")!.textContent =
           title + " " + subtitle;
-        this.wanted = [];
         if (this.browsing) {
           const all = state?.controllers ?? [],
             pages = Math.ceil(all.length / 4);

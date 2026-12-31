@@ -462,6 +462,7 @@ body:not(.quest) #quest-owner {
   }
 }
 #library.compact {
+  touch-action: pan-y;
   aspect-ratio: 360/52;
   overflow: hidden;
 }
