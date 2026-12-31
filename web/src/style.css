@@ -133,7 +133,16 @@ h1 {
   font-weight: 500;
   letter-spacing: -0.06em;
 }
-h1 span {
+h1 .vr-label {
+  white-space: nowrap;
+}
+.vr-label img {
+  width: 1.32em;
+  height: 0.99em;
+  margin-left: 0.15em;
+  vertical-align: -0.12em;
+}
+h1 span:last-child {
   display: block;
 }
 @media (max-height: 760px) {
@@ -164,7 +173,7 @@ h1 span {
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
-  h1 span {
+  h1 span:last-child {
     display: inline;
   }
   #intro {
