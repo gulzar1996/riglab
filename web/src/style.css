@@ -476,17 +476,48 @@ body:not(.quest) #quest-owner {
   position: fixed;
   top: calc(44px + 3dvh);
   left: calc(var(--edge) + 124px);
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 0 16px;
-  height: 43px;
   background: #191b20;
   color: white;
   border-radius: 22px;
   font: 14px system-ui;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+}
+#sensitivity-control label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 43px;
+  cursor: pointer;
+}
+#sensitivity-control label + label {
+  justify-content: space-between;
+  border-top: 1px solid #ffffff30;
+}
+#wasd {
+  appearance: none;
+  margin: 0;
+  width: 38px;
+  height: 22px;
+  border-radius: 12px;
+  background: #62656d;
+  cursor: pointer;
+}
+#wasd::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 3px;
+  border-radius: 50%;
+  background: white;
+}
+#wasd:checked {
+  background: #fa6028;
+}
+#wasd:checked::before {
+  transform: translateX(16px);
 }
 #sensitivity {
   appearance: none;
@@ -508,8 +539,10 @@ body:not(.quest) #quest-owner {
   background: #ff7030;
 }
 @media (max-width: 750px) {
-  #sensitivity-control {
+  #sensitivity-control label {
     gap: 6px;
+  }
+  #sensitivity-control {
     font-size: 12px;
     padding: 0 10px;
   }

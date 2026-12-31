@@ -24,6 +24,8 @@ type control struct {
 	Value  float64 `json:"value"`
 }
 type frame struct {
+	Origin   string    `json:"origin,omitempty"`
+	WASD     bool      `json:"wasd"`
 	Model    string    `json:"model"`
 	Axes     []float64 `json:"axes"`
 	Buttons  []float64 `json:"buttons"`
@@ -96,12 +98,21 @@ func (h *hub) input(peer string, origins map[string]bool) http.HandlerFunc {
 		}
 		h.active = true
 		h.mu.Unlock()
-		defer func() { h.send([]byte("null")); h.mu.Lock(); h.active = false; h.mu.Unlock() }()
+		defer func() {
+			h.send([]byte("null"))
+			h.mu.Lock()
+			h.quest = nil
+			h.active = false
+			h.mu.Unlock()
+		}()
 		c := upgrade(w, r)
 		if c == nil {
 			return
 		}
 		defer c.CloseNow()
+		h.mu.Lock()
+		h.quest = c
+		h.mu.Unlock()
 		h.relay(r, c)
 	}
 }
@@ -114,16 +125,18 @@ func (h *hub) relay(r *http.Request, c *websocket.Conn) {
 		if err != nil {
 			return
 		}
-		if !h.forward(data) {
+		if !h.forward(data, r.Header.Get("Origin")) {
 			return
 		}
 	}
 }
-func (h *hub) forward(data []byte) bool {
+func (h *hub) forward(data []byte, origin string) bool {
 	var f frame
 	if json.Unmarshal(data, &f) != nil || !valid(f) {
 		return false
 	}
+	// Use the checked handshake origin, ignoring any value in the packet.
+	f.Origin = origin
 	safe, _ := json.Marshal(f)
 	h.send(safe)
 	return true
@@ -138,7 +151,31 @@ func (h *hub) output(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.CloseNow()
-	ctx := c.CloseRead(r.Context())
+	// Only the local extension can request a mode change. Quest echoes
+	// the effective mode in its next full input frame.
+	ctx, cancelRead := context.WithCancel(r.Context())
+	defer cancelRead()
+	c.SetReadLimit(8)
+	go func() {
+		defer cancelRead()
+		for {
+			_, data, err := c.Read(ctx)
+			if err != nil || (string(data) != "true" && string(data) != "false") {
+				return
+			}
+			h.mu.Lock()
+			quest := h.quest
+			h.mu.Unlock()
+			if quest != nil {
+				write, cancel := context.WithTimeout(ctx, stale)
+				err = quest.Write(write, websocket.MessageText, data)
+				cancel()
+				if err != nil {
+					return
+				}
+			}
+		}
+	}()
 	ch := make(chan []byte, 1)
 	h.mu.Lock()
 	h.clients[ch] = true

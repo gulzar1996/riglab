@@ -147,5 +147,14 @@ test("fingertip captures the slider, blocks rig input and releases on tracking l
   tip = undefined;
   sample();
   assert.equal(slider.active, undefined);
+  tip = new Vector3(0.3, -0.078, 0);
+  assert.equal(sample(), true);
+  assert.equal(sample(), true);
+  assert.equal(slider.wasd, true);
+  tip.z = 0.06;
+  sample();
+  tip.z = 0;
+  assert.equal(sample(), true);
+  assert.equal(slider.wasd, false);
   assert.equal(slider.value, 1.5);
 });

@@ -219,7 +219,7 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await driver.waitForFunction(() =>
     Array.from(window.read()).some((p) => p?.buttons[7].value === 0.75),
   );
-  // Run the real popup with the keyboard-only game as the active tab.
+  // Toggle on Quest while the keyboard-only game has focus.
   const popup = await context.newPage();
   const keyboard = await context.newPage();
   await keyboard.route("https://keys.example/", (route) =>
@@ -238,17 +238,12 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await keyboard.bringToFront();
   await popup.goto(new URL("popup.html", worker.url()).href);
   assert.equal(await popup.locator("#scale").count(), 0);
+  assert.equal(await popup.locator("#wasd").count(), 0);
   const override = async (enabled) => {
-    await popup.waitForFunction(
-      () => !document.querySelector("#wasd").disabled,
-    );
-    await popup.evaluate((enabled) => {
+    await q.evaluate((enabled) => {
       const checkbox = document.querySelector("#wasd");
       if (checkbox.checked !== enabled) checkbox.click();
     }, enabled);
-    await popup.waitForFunction(
-      () => !document.querySelector("#wasd").disabled,
-    );
   };
   await override(true);
   await keyboard.waitForFunction(
@@ -275,7 +270,14 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await keyboard.waitForFunction(() =>
     navigator.getGamepads().some((p) => p?.buttons[7].pressed),
   );
-  await override(true);
+  const preview = await context.newPage();
+  await preview.goto(base);
+  await preview.waitForFunction(
+    () => document.querySelector("#name").textContent !== "Loading…",
+  );
+  await preview.locator("#wasd").click();
+  await q.waitForFunction(() => document.querySelector("#wasd").checked);
+  await keyboard.bringToFront();
   await keyboard.waitForFunction(
     () =>
       held.has("KeyW") &&

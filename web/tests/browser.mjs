@@ -76,6 +76,7 @@ window.SpeechRecognition=class {
   await p.goto(base);
   await p.waitForSelector("#status.online");
   const slider = p.locator("#sensitivity");
+  await p.locator("#wasd").check();
   await slider.press("ArrowRight");
   assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
   assert.equal(
@@ -165,6 +166,10 @@ window.SpeechRecognition=class {
   await p.waitForFunction(
     () => localStorage.getItem("rig-sensitivity") === "2",
   );
+  await point(0.13, -0.57, 1);
+  assert.equal(await p.locator("#wasd").isChecked(), false);
+  await point(0.13, -0.57, 0);
+  assert.equal(await slider.inputValue(), "2");
   // Grip the right edge of the newly placed rim while a draft arrives.
   await p.evaluate(() => {
     const hand = device.controllers.right;

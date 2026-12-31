@@ -4,6 +4,7 @@ import type { Rig } from "./model.ts";
 export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
 export const empty = () => Array<number>(17).fill(0);
 export type State = {
+  wasd: boolean;
   model: string;
   axes: number[];
   buttons: number[];
@@ -39,12 +40,16 @@ export class Sender {
   constructor(private notice: (s: string) => void) {}
   retry = 0;
   next = 0;
-  connect() {
+  connect(setMode: (enabled: boolean) => void) {
     if (!quest) return;
     const url = this.managed
       ? "wss://" + location.host + "/input"
       : import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
     const ws = (this.socket = new WebSocket(url));
+    ws.onmessage = ({ data }) => {
+      if (this.socket === ws && (data === "true" || data === "false"))
+        setMode(data === "true");
+    };
     ws.onopen = () => {
       if (this.socket === ws) this.notice("");
     };
@@ -56,7 +61,7 @@ export class Sender {
       }
       this.notice("Mac offline");
       if (this.socket === ws)
-        this.retry = window.setTimeout(() => this.connect(), 1800);
+        this.retry = window.setTimeout(() => this.connect(setMode), 1800);
     };
   }
   stop() {
@@ -71,6 +76,7 @@ export class Sender {
     b: number,
     buttons: number[],
     sensitivity: number,
+    wasd: boolean,
   ) {
     const now = performance.now(),
       ws = this.socket;
@@ -87,6 +93,7 @@ export class Sender {
     const axis = (degrees: number) =>
       clamp((degrees / rig.design.limit) * sensitivity, 1);
     const packet: State = {
+      wasd,
       model,
       axes: [axis(-a), rig.design.type === "stick" ? axis(b) : 0, 0, 0],
       buttons,

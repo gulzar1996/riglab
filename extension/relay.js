@@ -17,7 +17,7 @@
       return;
     }
     if (port || !chrome.runtime?.id) return;
-    port = chrome.runtime.connect();
+    port = chrome.runtime.connect({ name: preview ? "preview" : "game" });
     port.onMessage.addListener(({ raw, ...state }) => {
       if (wasd) {
         riglabKeys.update(state);
@@ -62,6 +62,22 @@
       send({});
       subscribe();
     } else update();
+  }
+  // The worker verifies the preview origin before forwarding the click.
+  if (window === top) {
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (
+          preview &&
+          event.isTrusted &&
+          event.target instanceof HTMLInputElement &&
+          event.target.matches("#sensitivity-control #wasd[type=checkbox]")
+        )
+          port?.postMessage({ wasd: event.target.checked });
+      },
+      true,
+    );
   }
   let changed = false;
   chrome.runtime.onMessage.addListener((message, sender, respond) => {

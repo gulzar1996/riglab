@@ -38,7 +38,7 @@ func TestRelay(t *testing.T) {
 	out := dial("/gamepad", extension, true)
 	in := dial("/input", site, true)
 	dial("/input", site, false)
-	f := frame{Model: "1", Axes: []float64{-.5, 0, 0, 0}, Buttons: make([]float64, 17), Controls: []control{{"brake", 6, .4}}}
+	f := frame{WASD: true, Model: "1", Axes: []float64{-.5, 0, 0, 0}, Buttons: make([]float64, 17), Controls: []control{{"brake", 6, .4}}}
 	check := func(want string) {
 		t.Helper()
 		_, data, err := out.Read(ctx)
@@ -51,7 +51,15 @@ func TestRelay(t *testing.T) {
 	if err := in.Write(ctx, websocket.MessageText, data); err != nil {
 		t.Fatal(err)
 	}
-	check(string(data))
+	f.Origin = site
+	expected, _ := json.Marshal(f)
+	check(string(expected))
+	if err := out.Write(ctx, websocket.MessageText, []byte("false")); err != nil {
+		t.Fatal(err)
+	}
+	if _, mode, err := in.Read(ctx); err != nil || string(mode) != "false" {
+		t.Fatalf("mode %q: %v", mode, err)
+	}
 	check("null")
 	f.Buttons[0] = 2
 	if valid(f) {

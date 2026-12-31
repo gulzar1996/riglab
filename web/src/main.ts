@@ -106,6 +106,11 @@ async function start() {
   notice.visible = false;
   const sensitivity = createSensitivity();
   root.add(handle, notice, sensitivity.mesh);
+  if (!quest)
+    window.addEventListener("riglab-input", (event) => {
+      const mode = (event as CustomEvent).detail.raw?.wasd;
+      if (typeof mode === "boolean") sensitivity.setWASD(mode);
+    });
   let rig: Rig,
     applied = "",
     pending: Snapshot | undefined,
@@ -161,7 +166,7 @@ async function start() {
   });
   el("quest-owner").onclick = () => el("owner").click();
   function entered() {
-    sender.connect();
+    sender.connect((enabled) => sensitivity.setWASD(enabled));
     drag = undefined;
     designer.session(true);
     sensitivity.mesh.visible = true;
@@ -322,7 +327,15 @@ async function start() {
       pressed[c.button] = Math.max(pressed[c.button], c.value);
     rig.press(pressed);
     if (!desktop()) {
-      sender.send(rig, applied, angle, tilt, buttons, sensitivity.value);
+      sender.send(
+        rig,
+        applied,
+        angle,
+        tilt,
+        buttons,
+        sensitivity.value,
+        sensitivity.wasd,
+      );
     } else live.draw(applied);
     if (desktop()) {
       const value = Math.round(-angle) + "°";
