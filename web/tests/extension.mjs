@@ -202,7 +202,77 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await driver.waitForFunction(() =>
     Array.from(window.read()).some((p) => p?.buttons[7].value === 0.75),
   );
+  // Run the real popup with the keyboard-only game as the active tab.
+  const popup = await context.newPage();
+  const keyboard = await context.newPage();
+  await keyboard.route("https://keys.example/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<input><canvas tabindex="0"></canvas>
+      <script>
+      window.held = new Set();
+      window.downs = [];
+      window.addEventListener("keydown", e => { held.add(e.code); downs.push(e.code); });
+      window.addEventListener("keyup", e => held.delete(e.code));
+      </script>`,
+    }),
+  );
+  await keyboard.goto("https://keys.example/");
+  await keyboard.bringToFront();
+  await popup.goto(new URL("popup.html", worker.url()).href);
+  const override = async (enabled) => {
+    await popup.waitForFunction(
+      () => !document.querySelector("#wasd").disabled,
+    );
+    await popup.evaluate((enabled) => {
+      const checkbox = document.querySelector("#wasd");
+      if (checkbox.checked !== enabled) checkbox.click();
+    }, enabled);
+    await popup.waitForFunction(
+      () => !document.querySelector("#wasd").disabled,
+    );
+  };
+  await override(true);
+  await keyboard.waitForFunction(
+    () => held.has("KeyW") && held.has("KeyS") && held.has("KeyA"),
+  );
+  await keyboard.waitForTimeout(100);
+  assert.equal(await keyboard.evaluate(() => downs.length), 3);
+  assert.ok(
+    await game.evaluate(() =>
+      navigator
+        .getGamepads()
+        .some((p) => p?.id === "Riglab Virtual Controller"),
+    ),
+  );
+  await keyboard.locator("input").focus();
+  await keyboard.waitForFunction(() => held.size === 0);
+  await keyboard.waitForTimeout(100);
+  assert.equal(await keyboard.evaluate(() => downs.length), 3);
+  await keyboard.locator("canvas").focus();
+  await q.evaluate(() => (device.controllers.right.position.y -= 0.16));
+  await keyboard.waitForFunction(() => held.has("KeyD") && !held.has("KeyA"));
+  await override(false);
+  await keyboard.waitForFunction(() => held.size === 0);
+  await keyboard.waitForFunction(() =>
+    navigator.getGamepads().some((p) => p?.buttons[7].pressed),
+  );
+  await override(true);
+  await keyboard.waitForFunction(
+    () =>
+      held.has("KeyW") &&
+      !navigator
+        .getGamepads()
+        .some((p) => p?.id === "Riglab Virtual Controller"),
+  );
+  await keyboard.reload();
+  await keyboard.waitForFunction(() => held.has("KeyW"));
+  await worker.evaluate(() => chrome.storage.local.set({ paused: true }));
+  await keyboard.waitForFunction(() => held.size === 0);
+  await worker.evaluate(() => chrome.storage.local.set({ paused: false }));
+  await keyboard.waitForFunction(() => held.has("KeyW"));
   await q.evaluate(() => device.activeSession.end());
+  await keyboard.waitForFunction(() => held.size === 0);
   await game.waitForFunction(
     () =>
       !Array.from(navigator.getGamepads()).some(

@@ -59,5 +59,14 @@ chrome.runtime.onConnect.addListener((port) => {
   publish();
 });
 chrome.runtime.onMessage.addListener(({ action }, sender, respond) => {
-  if (!sender.tab && action === "status") respond({ raw, connected });
+  if (sender.tab && action === "wasd") {
+    const key = "wasd:" + sender.tab.id;
+    chrome.storage.session.get(key).then((values) => respond(!!values[key]));
+    return true;
+  }
+  if (sender.url === chrome.runtime.getURL("popup.html") && action === "status")
+    respond({ raw, connected });
 });
+chrome.tabs.onRemoved.addListener((id) =>
+  chrome.storage.session.remove("wasd:" + id),
+);

@@ -23,6 +23,33 @@ $("toggle").onclick = async () => {
   await chrome.storage.local.set({ paused });
   renderToggle();
 };
+const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+if (tab?.id != null) {
+  const key = "wasd:" + tab.id;
+  const checkbox = $("wasd");
+  checkbox.checked = !!(await chrome.storage.session.get(key))[key];
+  function describe() {
+    $("mode").textContent = checkbox.checked
+      ? "Click the game to focus it. W accelerates, S brakes, and A / D steer. Applies until you switch back or close this tab."
+      : "Sites that read gamepads can receive wheel input automatically.";
+  }
+  describe();
+  checkbox.disabled = false;
+  checkbox.onchange = async () => {
+    checkbox.disabled = true;
+    const enabled = checkbox.checked;
+    await chrome.storage.session.set({ [key]: enabled });
+    try {
+      await chrome.tabs.sendMessage(tab.id, { action: "wasd", enabled });
+      describe();
+    } catch {
+      $("mode").textContent =
+        "Refresh the game to apply this setting. Chrome must allow site access.";
+    } finally {
+      checkbox.disabled = false;
+    }
+  };
+}
 const { settings = { map: {} } } = await chrome.storage.local.get("settings");
 const save = () => chrome.storage.local.set({ settings });
 for (const key of ["scale", "dead"]) {
