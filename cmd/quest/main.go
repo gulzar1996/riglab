@@ -3,11 +3,11 @@ package main
 
 import (
 	"byo-rig/internal/lantls"
+	"byo-rig/internal/viewer"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"time"
@@ -33,29 +33,6 @@ func lanIP() string {
 	return ""
 }
 
-func viewer(host string, upstream *url.URL) http.Handler {
-	proxy := &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
-		p.SetURL(upstream)
-		// Preserve the headset's Host for the WebSocket origin check.
-		p.Out.Host = p.In.Host
-		p.SetXForwarded()
-		if p.In.Method != "POST" {
-			p.Out.Header.Del("Authorization")
-		}
-	}}
-	mux := http.NewServeMux()
-	for _, route := range []string{"GET /{$}", "GET /tester.html", "GET /assets/", "GET /ws", "POST /api/tasks", "POST /api/owner/check", "GET /health", "GET /api/rig", "GET /api/placement", "PUT /api/placement", "DELETE /api/placement"} {
-		mux.Handle(route, proxy)
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != host {
-			http.Error(w, "Unexpected host", http.StatusMisdirectedRequest)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
-}
-
 func main() {
 	ip := lanIP()
 	host := net.JoinHostPort(ip, "8443")
@@ -75,7 +52,7 @@ func main() {
 		http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 	})
 	plain := http.Server{Addr: net.JoinHostPort(ip, "8080"), Handler: redirect, ReadHeaderTimeout: 5 * time.Second}
-	secure := http.Server{Addr: host, Handler: viewer(host, upstream), ReadHeaderTimeout: 5 * time.Second}
+	secure := http.Server{Addr: host, Handler: viewer.Handler(host, upstream), ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(plain.ListenAndServe()) }()
 	fmt.Printf("Open https://%s/ on Quest. Local development certificate: %s\n", host, cert)
 	log.Fatal(secure.ListenAndServeTLS(cert, key))

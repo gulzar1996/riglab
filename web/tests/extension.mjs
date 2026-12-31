@@ -7,6 +7,7 @@ import {
   rmSync,
 } from "node:fs";
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
@@ -26,24 +27,41 @@ const input = await port(),
   addr = "127.0.0.1:" + (await port()),
   base = "http://" + addr;
 const processes = [];
-function start(name, env) {
-  const proc = spawn(resolve("../bin/" + name), [], {
+const managed = process.argv.includes("--managed");
+function start(name, env, args = []) {
+  const proc = spawn(resolve("../bin/" + name), args, {
     cwd: dir,
     env: { PATH: process.env.PATH, ...env },
-    stdio: "inherit",
+    stdio: managed ? ["pipe", "pipe", "inherit"] : "inherit",
   });
   processes.push(proc);
+  return proc;
 }
 let context;
 try {
-  start("rig", { RIG_ADDR: addr, RIG_DATA: join(dir, "store") });
-  start("bridge", {
-    RIG_MAC_IP: "127.0.0.1",
-    RIG_HEADSET_IP: "127.0.0.1",
-    RIG_SPRITE_ORIGIN: base,
-    RIG_INPUT_PORT: input,
-    RIG_OUTPUT_PORT: output,
-  });
+  start(
+    "rig",
+    { RIG_ADDR: addr, RIG_DATA: join(dir, "store") },
+    managed ? ["-managed-seed", resolve("../models/default.json")] : [],
+  );
+  const bridge = start(
+    "bridge",
+    {
+      RIG_LOCAL_PORT: addr.split(":")[1],
+      RIG_MAC_IP: "127.0.0.1",
+      RIG_HEADSET_IP: "127.0.0.1",
+      RIG_SPRITE_ORIGIN: base,
+      RIG_INPUT_PORT: input,
+      RIG_OUTPUT_PORT: output,
+    },
+    managed ? ["-managed", "127.0.0.1/32"] : [],
+  );
+  let pending;
+  if (managed)
+    createInterface({ input: bridge.stdout }).on("line", (line) => {
+      if (line.startsWith("pending ")) pending = line.slice(8);
+    });
+
   cpSync("../extension", ext, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(ext, "manifest.json")));
   manifest.host_permissions = ["http://127.0.0.1/*"];
@@ -90,13 +108,26 @@ try {
       `
 window.device=new IWER.XRDevice(IWER.metaQuest3)
 device.installRuntime({forceInstall:true})
-window.WebSocket=class extends WebSocket {constructor(url,...args){super(url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)}}
+window.WebSocket=class extends WebSocket {constructor(url,...args){
+super(!${managed} && url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
+
+if(url.endsWith('/input'))this.addEventListener("message",e=>window.pair=e.data)
+}
+send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
 `,
   });
-  await q.goto(base);
+  await q.goto(managed ? "https://127.0.0.1:" + input + "/mac/" : base);
   await q.waitForFunction(
     () => window.device.activeSession?.inputSources.length,
   );
+  if (managed) {
+    await q.waitForFunction(() => window.pair?.startsWith("pending "));
+    assert.match(pending, /^\d{6}$/);
+    assert.equal(await q.evaluate(() => window.pair), "pending " + pending);
+    assert.equal(await q.evaluate(() => !!window.sent), false);
+    bridge.stdin.write("approve " + pending + "\n");
+    await q.waitForFunction(() => window.pair === "approved");
+  }
   await q.waitForTimeout(500);
   await q.evaluate(() => {
     device.controllers.right.position.set(

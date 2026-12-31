@@ -22,7 +22,11 @@ async function start() {
   const supported = await navigator.xr
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
-  const sender = new Sender(),
+  let inputNotice = "Mac offline";
+  const sender = new Sender((label) => {
+      inputNotice = label;
+      refreshNotice();
+    }),
     live = monitor();
   let buttons = empty();
   let message = "";
@@ -115,6 +119,7 @@ async function start() {
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
     sender.stop();
+    inputNotice = "Mac offline";
     buttons = empty();
     designer.session(false);
     notice.visible = false;
@@ -127,7 +132,7 @@ async function start() {
     sender.connect();
     drag = undefined;
     designer.session(true);
-    notice.visible = !!message;
+    refreshNotice();
     handle.material.color.setHex(0xffffff);
     xr.reset();
     angle = tilt = 0;
@@ -208,10 +213,17 @@ async function start() {
     const label = online ? "" : text;
     if (label === message) return;
     message = label;
+    refreshNotice();
+  }
+  function refreshNotice() {
+    const label = inputNotice.startsWith("Mac · ")
+      ? inputNotice
+      : message || inputNotice;
     notice.visible = !desktop() && !!label;
+    if (!label) return;
     notice.material.map?.dispose();
     notice.material.dispose();
-    notice.material = lettering(label || "Mac offline", "#ffb080", 6);
+    notice.material = lettering(label, "#ffb080", 6);
   }
   let delay = 500;
   function connect() {
@@ -269,8 +281,6 @@ async function start() {
       pressed[c.button] = Math.max(pressed[c.button], c.value);
     rig.press(pressed);
     if (!desktop()) {
-      if (!message)
-        notice.visible = sender.socket?.readyState !== WebSocket.OPEN;
       sender.send(rig, applied, angle, tilt, buttons);
     } else live.draw(applied);
     if (desktop()) {

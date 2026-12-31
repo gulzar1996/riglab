@@ -40,3 +40,8 @@ bridge:
 extension-test: build
 	go build -o bin/bridge ./cmd/bridge
 	cd web && node tests/extension.mjs
+	cd web && node tests/extension.mjs --managed
+
+.PHONY: mac-app
+mac-app: build
+	sh mac/build.sh

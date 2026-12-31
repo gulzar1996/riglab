@@ -58,7 +58,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if s.active {
+	if s.active || s.stopping {
 		s.mu.Unlock()
 		http.Error(w, "task in progress", 409)
 		return
@@ -73,7 +73,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status}
 	s.sendLocked()
 	s.mu.Unlock()
-	go s.run(t, body.Prompt)
+	s.jobs.Add(1)
+	go func() { defer s.jobs.Done(); s.run(t, body.Prompt) }()
 	reply(w, 202, t)
 }
 func (s *server) stage(status string, draft []byte) {
@@ -87,7 +88,7 @@ func (s *server) stage(status string, draft []byte) {
 	s.sendLocked()
 }
 func (s *server) run(t task, prompt string) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	ctx, cancel := context.WithTimeout(s.shutdown, s.timeout)
 	defer cancel()
 	if os.Getenv("RIG_SPRITE") == "1" {
 		// The browser may disconnect before the job completes.

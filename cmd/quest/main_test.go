@@ -1,6 +1,7 @@
 package main
 
 import (
+	"byo-rig/internal/viewer"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,7 +22,7 @@ func TestViewer(t *testing.T) {
 	}))
 	defer backend.Close()
 	u, _ := url.Parse(backend.URL)
-	proxy := viewer(host, u)
+	proxy := viewer.Handler(host, u)
 	for _, tc := range []struct {
 		host, method, path string
 		status             int

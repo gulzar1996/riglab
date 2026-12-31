@@ -58,6 +58,8 @@ type hub struct {
 	mu      sync.Mutex
 	active  bool
 	clients map[chan []byte]bool
+	pair    *request
+	report  func(string)
 }
 
 func (h *hub) send(data []byte) {
@@ -100,22 +102,31 @@ func (h *hub) input(peer string, origins map[string]bool) http.HandlerFunc {
 			return
 		}
 		defer c.CloseNow()
-		c.SetReadLimit(16384)
-		for {
-			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-			_, data, err := c.Read(ctx)
-			cancel()
-			if err != nil {
-				return
-			}
-			var f frame
-			if json.Unmarshal(data, &f) != nil || !valid(f) {
-				return
-			}
-			safe, _ := json.Marshal(f)
-			h.send(safe)
+		h.relay(r, c)
+	}
+}
+func (h *hub) relay(r *http.Request, c *websocket.Conn) {
+	c.SetReadLimit(16384)
+	for {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		_, data, err := c.Read(ctx)
+		cancel()
+		if err != nil {
+			return
+		}
+		if !h.forward(data) {
+			return
 		}
 	}
+}
+func (h *hub) forward(data []byte) bool {
+	var f frame
+	if json.Unmarshal(data, &f) != nil || !valid(f) {
+		return false
+	}
+	safe, _ := json.Marshal(f)
+	h.send(safe)
+	return true
 }
 func (h *hub) output(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != extension {
@@ -131,8 +142,18 @@ func (h *hub) output(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 1)
 	h.mu.Lock()
 	h.clients[ch] = true
+	if h.report != nil {
+		h.report("extension")
+	}
 	h.mu.Unlock()
-	defer func() { h.mu.Lock(); delete(h.clients, ch); h.mu.Unlock() }()
+	defer func() {
+		h.mu.Lock()
+		delete(h.clients, ch)
+		if h.report != nil && len(h.clients) == 0 {
+			h.report("no-extension")
+		}
+		h.mu.Unlock()
+	}()
 	timer := time.NewTimer(stale)
 	defer timer.Stop()
 	for {
@@ -161,6 +182,10 @@ func env(k, d string) string {
 	return d
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "-managed" {
+		managed(os.Args[2])
+		return
+	}
 	ip := env("RIG_MAC_IP", "192.168.178.27")
 	peer := env("RIG_HEADSET_IP", "192.168.178.252")
 	origins := map[string]bool{"https://" + ip + ":8443": true, "http://localhost:8080": true}

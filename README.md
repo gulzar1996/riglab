@@ -2,6 +2,25 @@
 
 A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. An optional Go bridge on your Mac sends Quest controls over local Wi-Fi to a Chrome extension. Desktop and mobile clients stay in the non-XR preview.
 
+## Mac menu bar app
+
+Build on macOS 13+ with Xcode command line tools, Go and Node as described below. Stop any running terminal versions of Riglab, the Quest proxy and the bridge first.
+
+```sh
+make mac-app
+open bin/Riglab.app
+```
+
+You can move the app to Applications and launch it from Finder. This is a locally signed build for the build Mac’s architecture. It includes a copy of the saved model from data/current.json at build time (or the starter wheel on a clean checkout). Check that model before sharing a build. On first run it seeds a separate design in `~/Library/Application Support/Riglab/data`. Updates preserve the app's design. To unlock the designer, use `pbcopy < "$HOME/Library/Application Support/Riglab/data/owner-token"` and paste privately into Unlock. Live generation requires the signed-in Codex CLI in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.
+
+1. Connect the Mac and Quest to the same trusted Wi-Fi. Allow local network access. Click the steering wheel in the menu bar. Scan the QR where supported or enter the full HTTPS address including `/mac/` in Quest Browser.
+2. The app uses a self-signed certificate. Verify the address before continuing. If immersive mode is blocked, see the USB option below. If the Mac changes Wi-Fi address, reopen the new link. Check firewall settings and guest network isolation if the link is unreachable.
+3. Enter MR and match the six digits on the rig to the Mac menu before choosing **Approve**. This authorizes game input for one connection. Rejecting, disconnecting or waiting 60 seconds leaves the rig usable. Exit and re-enter MR to request again.
+4. Expand **Install Chrome Extension**. Open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose the folder revealed by **Show Extension Folder**. Reload the extension after an app update. Pin Riglab Gamepad and select **Enable on this tab** on each game or tester tab after navigation. The menu shows a connected extension when its background socket is open.
+5. **Quit Riglab** closes the app's servers and cancels any active generation. **Restart Server** starts a fresh session with the saved design.
+
+The app uses localhost port 8080 for the design server and 8787 for the extension. The dedicated bridge handles HTTPS and game input on Wi-Fi port 8443. Only viewer routes are proxied to the design server. The QR contains only the local link. Anyone with network access can view the rig. The separate terminal workflow below uses fixed headset addresses instead of menu approval.
+
 ## Local launch
 
 Use Go 1.25+, Node 24 or 25, npm, Make and OpenSSL on macOS or Linux. Install the Codex CLI and sign in with `codex login` for live generation. The preview and placement work without Codex.

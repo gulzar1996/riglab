@@ -25,8 +25,9 @@ func bundled(path string) []byte {
 
 var schema = func() *jsonschema.Schema {
 	c := jsonschema.NewCompiler()
-	const name = "rig.schema.json"
-	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(bundled("models/" + name)))
+	// An absolute resource ID keeps schema lookup independent of the working directory.
+	const name = "https://riglab.invalid/rig.schema.json"
+	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(bundled("models/rig.schema.json")))
 	if err != nil {
 		panic(err)
 	}

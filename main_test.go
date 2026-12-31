@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -217,5 +218,22 @@ func TestRigBindings(t *testing.T) {
 		if validate([]byte(strings.Replace(seed, change[0], change[1], 1))) == nil {
 			t.Error(change)
 		}
+	}
+}
+
+func TestStartupInApplicationSupport(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Application Support", "Riglab")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Re-run package initialization in the same directory layout as the Mac app.
+	cmd := exec.Command(exe, "-test.run=^$")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("startup: %v: %s", err, out)
 	}
 }

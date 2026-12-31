@@ -33,19 +33,48 @@ export function samplePad(
 }
 export class Sender {
   socket?: WebSocket;
+  private approved = false;
+  private managed =
+    location.pathname === "/mac/" && location.protocol === "https:";
+  constructor(private notice: (s: string) => void) {}
   retry = 0;
   next = 0;
   connect() {
     if (!quest) return;
-    const url =
-      import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
+    const url = this.managed
+      ? "wss://" + location.host + "/input"
+      : import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
     const ws = (this.socket = new WebSocket(url));
-    ws.onclose = () => {
+    ws.onopen = () => {
+      if (this.socket === ws && !this.managed) {
+        this.approved = true;
+        this.notice("");
+      }
+    };
+    if (this.managed)
+      ws.onmessage = ({ data }) => {
+        if (this.socket !== ws) return;
+        if (/^pending [0-9]{6}$/.test(data))
+          this.notice("Mac · " + data.slice(8));
+        if (data === "approved") {
+          this.approved = true;
+          this.notice("");
+        }
+      };
+    ws.onclose = (event) => {
+      if (this.socket !== ws) return;
+      this.approved = false;
+      if (this.managed && event.code === 1008) {
+        this.notice("Input off");
+        return;
+      }
+      this.notice("Mac offline");
       if (this.socket === ws)
         this.retry = window.setTimeout(() => this.connect(), 1800);
     };
   }
   stop() {
+    this.approved = false;
     clearTimeout(this.retry);
     this.socket?.close();
     this.socket = undefined;
@@ -54,6 +83,7 @@ export class Sender {
     const now = performance.now(),
       ws = this.socket;
     if (
+      !this.approved ||
       ws?.readyState !== WebSocket.OPEN ||
       ws.bufferedAmount > 4096 ||
       now < this.next

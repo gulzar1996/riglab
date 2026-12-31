@@ -13,12 +13,14 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -42,6 +44,9 @@ type server struct {
 	state           State
 	clients         map[chan []byte]bool
 	active          bool
+	stopping        bool
+	jobs            sync.WaitGroup
+	shutdown        context.Context
 }
 
 func id() string {
@@ -63,7 +68,10 @@ func (s *server) publish(r Rig) error {
 	return nil
 }
 func openServer(dir, token string) (*server, error) {
-	s := &server{dir: dir, token: token, cli: "codex", timeout: 10 * time.Minute, clients: make(map[chan []byte]bool)}
+	return openSeed(dir, token, bundled("models/default.json"))
+}
+func openSeed(dir, token string, seed []byte) (*server, error) {
+	s := &server{shutdown: context.Background(), dir: dir, token: token, cli: "codex", timeout: 10 * time.Minute, clients: make(map[chan []byte]bool)}
 	for _, sub := range []string{"placements", "tasks", "revisions", "workspace"} {
 		if err := os.MkdirAll(s.path(sub), 0700); err != nil {
 			return nil, err
@@ -71,7 +79,7 @@ func openServer(dir, token string) (*server, error) {
 	}
 	b, err := os.ReadFile(s.path("current.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		r := Rig{1, bundled("models/default.json")}
+		r := Rig{1, seed}
 		if err = validate(r.Model); err == nil {
 			err = s.publish(r)
 		}
@@ -263,6 +271,7 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	check := flag.String("validate", "", "check rig JSON and exit")
+	seed := flag.String("managed-seed", "", "run under the Mac launcher with this initial model")
 	flag.Parse()
 	if *check != "" {
 		b, e := os.ReadFile(*check)
@@ -282,6 +291,12 @@ func main() {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
+	if *seed != "" {
+		if err := managed(dir, addr, *seed); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	token := os.Getenv("RIG_OWNER_TOKEN")
 	os.Unsetenv("RIG_OWNER_TOKEN")
 	if token == "" {
@@ -294,4 +309,59 @@ func main() {
 	log.Print("Serving rig on ", addr)
 	srv := http.Server{Addr: addr, Handler: s.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Fatal(srv.ListenAndServe())
+}
+
+// The launcher owns stdin. Losing it also shuts down any active worker.
+func managed(dir, addr, seed string) error {
+	l, e := net.Listen("tcp4", addr)
+	if e != nil {
+		return e
+	}
+	defer l.Close()
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	lock, e := os.OpenFile(filepath.Join(dir, "server.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if e != nil {
+		return e
+	}
+	defer lock.Close()
+	if e = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
+		return e
+	}
+	path := filepath.Join(dir, "owner-token")
+	token, e := os.ReadFile(path)
+	if os.IsNotExist(e) {
+		token = []byte(id())
+		e = os.WriteFile(path, token, 0600)
+	}
+	if e != nil {
+		return e
+	}
+	initial, e := os.ReadFile(seed)
+	if e != nil {
+		return e
+	}
+	s, e := openSeed(dir, strings.TrimSpace(string(token)), initial)
+	if e != nil {
+		return e
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.shutdown = ctx
+	srv := http.Server{Handler: s.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(l) }()
+	go func() { io.Copy(io.Discard, os.Stdin); cancel() }()
+	fmt.Println("ready")
+	select {
+	case e := <-done:
+		return e
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.jobs.Wait()
+	return srv.Close()
 }

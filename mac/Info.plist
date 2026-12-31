@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Riglab</string>
+<key>CFBundleIdentifier</key><string>local.riglab.menu</string>
+<key>CFBundleName</key><string>Riglab</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
+<key>LSMultipleInstancesProhibited</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Connect Quest to Riglab on your Wi-Fi network.</string>
+</dict></plist>
