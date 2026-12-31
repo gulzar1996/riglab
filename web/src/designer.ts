@@ -479,14 +479,7 @@ export class Designer {
                 time,
               ]
             : this.listening
-              ? [
-                  "> LISTENING",
-                  ["▂▄▆█▅▃▆▄▂", "▆▃▄▂▄▆█▅▃", "▄▆▃█▅▂▆▄▃"][
-                    Math.floor(ms / 160) % 3
-                  ],
-                  time,
-                  "RELEASE TO REVIEW",
-                ]
+              ? ["> LISTENING", this.speech.wave(ms), time, "RELEASE TO REVIEW"]
               : this.pending
                 ? ["SENDING…"]
                 : s.status === "offline"

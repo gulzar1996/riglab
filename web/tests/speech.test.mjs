@@ -99,3 +99,62 @@ test("late microphone permission after cancellation releases the stream without 
   assert.equal(started, false);
   assert.equal(await voice.stop(), "");
 });
+
+test("terminal wave follows microphone levels only during capture", async (t) => {
+  let recognition,
+    amplitude = 0,
+    ready = false;
+  const stop = t.mock.fn();
+  const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) },
+  });
+  globalThis.window = {
+    isSecureContext: true,
+    SpeechRecognition: class {
+      start() {
+        recognition = this;
+      }
+      abort() {}
+    },
+    AudioContext: class {
+      state = "running";
+      async resume() {}
+      async close() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return {
+          getFloatTimeDomainData(samples) {
+            samples.fill(amplitude);
+          },
+        };
+      }
+    },
+  };
+  t.after(() => {
+    delete globalThis.window;
+    if (original) Object.defineProperty(navigator, "mediaDevices", original);
+    else delete navigator.mediaDevices;
+  });
+  const speech = new BrowserSpeech();
+  speech.start(assert.fail, () => {
+    ready = true;
+  });
+  assert.equal(ready, false);
+  recognition.onaudiostart();
+  await Promise.resolve();
+  assert.equal(ready, true);
+  assert.equal(speech.wave(0), "▁".repeat(9));
+  amplitude = 0.01;
+  assert.equal(speech.wave(50).at(-1), "▃");
+  amplitude = 0.6;
+  assert.equal(speech.wave(100).slice(-2), "▃█");
+  amplitude = 0;
+  assert.equal(speech.wave(150).slice(-3), "▃█▁");
+  speech.cancel();
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(speech.wave(200), "");
+});

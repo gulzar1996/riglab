@@ -68,7 +68,7 @@ try {
 window.device=new IWER.XRDevice({...IWER.metaQuest3,userAgent:navigator.userAgent})
 device.installRuntime({forceInstall:true})
 window.SpeechRecognition=class {
- start(){window.recording=true}
+ start(){window.recording=true;this.onaudiostart()}
  abort(){window.recording=false}
  stop(){
  window.recording=false
@@ -149,12 +149,23 @@ window.SpeechRecognition=class {
     await route.fulfill({ json: { transcript: longPrompt } });
   });
   await unlock();
+  await p.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const draw = proto.fillText;
+    proto.fillText = function (text, ...args) {
+      draw.call(this, text, ...args);
+      if (/^[▁-█]{9}$/.test(text) && /[▂-█]/.test(text)) {
+        window.sawMicLevel = true;
+        proto.fillText = draw;
+      }
+    };
+  });
   await p.locator("#run").focus();
   await p.keyboard.down("Space");
   await p.waitForFunction(() =>
     document.querySelector("#progress").textContent.includes("Listening"),
   );
-  await p.waitForTimeout(700);
+  await p.waitForFunction(() => window.sawMicLevel);
   assert.equal(uploads, 0);
   await p.keyboard.up("Space");
   await p.waitForFunction(
