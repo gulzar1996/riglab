@@ -398,10 +398,15 @@ export class Designer {
     } else return false;
     return true;
   }
-  frame(f: XRFrame, space: XRReferenceSpace, view: XRViewerPose) {
+  frame(
+    f: XRFrame,
+    space: XRReferenceSpace,
+    view: XRViewerPose,
+    excluded?: XRInputSource,
+  ) {
     const m = this.mesh;
-    const { position: viewer, orientation: q } = view.transform;
     if (!this.placed) {
+      const { position: p, orientation: q } = view.transform;
       const yaw = new T.Euler().setFromQuaternion(
         new T.Quaternion(q.x, q.y, q.z, q.w),
         "YXZ",
@@ -409,13 +414,14 @@ export class Designer {
       m.position
         .set(0.35, -0.065, -0.54)
         .applyAxisAngle(new T.Vector3(0, 1, 0), yaw)
-        .add(new T.Vector3(viewer.x, viewer.y, viewer.z));
+        .add(new T.Vector3(p.x, p.y, p.z));
+      m.rotation.set(-0.08, yaw - 0.56, 0, "YXZ");
       this.placed = true;
     }
-    m.lookAt(viewer.x, viewer.y, viewer.z);
     this.cursor.visible = false;
     const consumed = new Set<XRInputSource>();
     for (const source of f.session.inputSources) {
+      if (source === excluded) continue;
       const pose = f.getPose(source.targetRaySpace, space);
       if (!pose) continue;
       const joint = (name: XRHandJoint) => {
@@ -444,7 +450,6 @@ export class Designer {
       if (this.moving?.source === source) {
         const { distance, offset } = this.moving;
         ray.at(distance, m.position).add(offset);
-        m.lookAt(viewer.x, viewer.y, viewer.z);
         consumed.add(source);
         continue;
       }

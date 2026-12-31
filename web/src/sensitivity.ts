@@ -1,0 +1,166 @@
+import * as T from "three";
+import { clamp } from "./motion.ts";
+
+const key = "rig-sensitivity";
+const halfTrack = 0.105;
+
+export function loadSensitivity() {
+  try {
+    const value = Number(localStorage.getItem(key));
+    if (value >= 0.25 && value <= 2) return Math.round(value * 20) / 20;
+  } catch {}
+  return 1;
+}
+
+// Local coordinates are in metres, with the origin at the track centre.
+export class Sensitivity {
+  value = loadSensitivity();
+  active?: XRInputSource;
+  private triggers = new Set<XRInputSource>();
+  private hover?: number;
+  constructor(
+    readonly mesh: T.Object3D,
+    private draw: (value: number, active: boolean, hover?: number) => void,
+  ) {
+    draw(this.value, false);
+  }
+  clear() {
+    this.active = undefined;
+    this.triggers.clear();
+    this.hover = undefined;
+    this.draw(this.value, false);
+  }
+  frame(
+    frame: XRFrame,
+    space: XRReferenceSpace,
+    used: Set<XRInputSource>,
+    held: Set<XRInputSource>,
+    moving: boolean,
+  ) {
+    const previous = this.active,
+      before = this.value;
+    let hover: number | undefined;
+    const sources = frame.session.inputSources;
+    if (previous && !Array.from(sources).includes(previous))
+      this.active = undefined;
+    const triggers = new Set<XRInputSource>();
+    for (const source of sources) {
+      const down =
+        !source.hand && (source.gamepad?.buttons[0]?.value ?? 0) > 0.02;
+      if (down) triggers.add(source);
+      const dragging = this.active === source;
+      if (
+        !dragging &&
+        (this.active || moving || used.has(source) || held.has(source))
+      )
+        continue;
+      let hit: T.Vector3 | undefined;
+      if (source.hand) {
+        const joint = source.hand.get("index-finger-tip");
+        const tip =
+          joint && frame.getJointPose?.(joint, space)?.transform.position;
+        if (tip) {
+          const p = this.mesh.worldToLocal(new T.Vector3(tip.x, tip.y, tip.z));
+          if (Math.abs(p.z) <= (dragging ? 0.04 : 0.012)) hit = p;
+        }
+      } else {
+        const pose = frame.getPose(source.targetRaySpace, space)?.transform;
+        if (pose) {
+          const p = pose.position,
+            q = pose.orientation;
+          this.mesh.updateWorldMatrix(true, false);
+          const ray = new T.Ray(
+            new T.Vector3(p.x, p.y, p.z),
+            new T.Vector3(0, 0, -1).applyQuaternion(
+              new T.Quaternion(q.x, q.y, q.z, q.w),
+            ),
+          ).applyMatrix4(this.mesh.matrixWorld.clone().invert());
+          if (ray.direction.z < -0.001 && ray.origin.z >= 0)
+            hit = ray.at(-ray.origin.z / ray.direction.z, new T.Vector3());
+        }
+      }
+      if (dragging) {
+        used.add(source);
+        if (source.hand ? !hit || Math.abs(hit.y) > 0.05 : !down) {
+          this.active = undefined;
+          continue;
+        }
+      } else {
+        if (!hit || Math.abs(hit.x) > 0.125 || Math.abs(hit.y) > 0.022)
+          continue;
+        if (!source.hand && (!down || this.triggers.has(source))) {
+          if (!down) hover = Math.round(hit.x * 1000);
+          continue;
+        }
+        this.active = source;
+        used.add(source);
+      }
+      if (hit) {
+        const step = Math.round((clamp(hit.x / halfTrack, 1) + 1) * 17.5);
+        this.value = (5 + step) / 20;
+      }
+    }
+    this.triggers = triggers;
+    if (this.active) hover = undefined;
+    if (before !== this.value) {
+      try {
+        localStorage.setItem(key, String(this.value));
+      } catch {}
+    }
+    if (
+      before !== this.value ||
+      previous !== this.active ||
+      hover !== this.hover
+    ) {
+      this.hover = hover;
+      this.draw(this.value, !!this.active, hover);
+    }
+  }
+}
+
+export function createSensitivity() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1040;
+  canvas.height = 320;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(4, 4);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = T.LinearFilter;
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(0.26, 0.08).translate(0, -0.01, 0),
+    new T.MeshBasicMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  mesh.visible = false;
+  return new Sensitivity(mesh, (value, active, hover) => {
+    ctx.clearRect(0, 0, 260, 80);
+    ctx.beginPath();
+    ctx.roundRect(5, 5, 250, 50, 25);
+    ctx.fillStyle = active ? "rgba(110,116,124,.8)" : "rgba(140,145,152,.55)";
+    ctx.fill();
+    function dot(x: number, radius: number, color: string) {
+      ctx.beginPath();
+      ctx.arc(x, 30, radius, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    for (let i = 0; i <= 35; i++)
+      dot(25 + 6 * i, i === 15 ? 2.3 : 1.35, "#ffffffde");
+    dot(25 + 6 * (Math.round(value * 20) - 5), active ? 19 : 16, "white");
+    if (hover !== undefined) dot(130 + hover, 3.5, "#ff7030");
+    ctx.fillStyle = "white";
+    ctx.font = "600 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.shadowColor = "#000";
+    ctx.shadowBlur = 10;
+    ctx.fillText("Sensitivity   " + value.toFixed(2) + "×", 130, 71);
+    ctx.shadowBlur = 0;
+    map.needsUpdate = true;
+  });
+}

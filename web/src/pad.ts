@@ -1,3 +1,4 @@
+import { clamp } from "./motion.ts";
 import { isMacPage } from "./mac-code.ts";
 import type { Rig } from "./model.ts";
 export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
@@ -63,7 +64,14 @@ export class Sender {
     this.socket?.close();
     this.socket = undefined;
   }
-  send(rig: Rig, model: string, a: number, b: number, buttons: number[]) {
+  send(
+    rig: Rig,
+    model: string,
+    a: number,
+    b: number,
+    buttons: number[],
+    sensitivity: number,
+  ) {
     const now = performance.now(),
       ws = this.socket;
     if (
@@ -76,10 +84,11 @@ export class Sender {
     // Never replay missed frames after suspension.
     const interval = 1000 / 60;
     this.next = (now - this.next >= interval ? now : this.next) + interval;
-    const limit = rig.design.limit;
+    const axis = (degrees: number) =>
+      clamp((degrees / rig.design.limit) * sensitivity, 1);
     const packet: State = {
       model,
-      axes: [-a / limit, rig.design.type === "stick" ? b / limit : 0, 0, 0],
+      axes: [axis(-a), rig.design.type === "stick" ? axis(b) : 0, 0, 0],
       buttons,
       controls: rig.controls.map(({ id, value, button }) => ({
         id,

@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { Sensitivity } from "./sensitivity.ts";
 import { delta } from "./motion.ts";
 import type { Rig, Control } from "./model.ts";
 
@@ -208,6 +209,7 @@ export class Controls {
     this.grips.delete(source);
   }
   clearInput() {
+    this.sensitivity?.clear();
     for (const source of this.down) this.release(source);
     this.move = undefined;
   }
@@ -215,13 +217,19 @@ export class Controls {
   down = new Set<XRInputSource>();
   move?: Move;
   get busy() {
-    return !!this.move || !!this.grips.size || !!this.presses.size;
+    return (
+      !!this.sensitivity?.active ||
+      !!this.move ||
+      !!this.grips.size ||
+      !!this.presses.size
+    );
   }
   placement: Placement;
   constructor(
     private root: T.Group,
     private handle: T.Mesh,
     private rotate: (a: number, b: number) => void,
+    private sensitivity?: Sensitivity,
   ) {
     this.placement = new Placement(root);
   }
@@ -235,12 +243,13 @@ export class Controls {
     frame: XRFrame,
     space: XRReferenceSpace,
     rig: Rig,
-    consumed?: Set<XRInputSource>,
+    consumed = new Set<XRInputSource>(),
   ) {
     const view = frame.getViewerPose(space);
     if (!view) return;
     const { root, handle, placement } = this;
     if (!this.busy) placement.update(frame, space, view);
+    this.sensitivity?.frame(frame, space, consumed, this.down, !!this.move);
     this.trackingLost = false;
     const seen = new Set<XRInputSource>();
     let dx = 0,
@@ -248,7 +257,7 @@ export class Controls {
       n = 0,
       hover = false;
     for (const source of frame.session.inputSources) {
-      if (consumed?.has(source)) continue;
+      if (consumed.has(source)) continue;
       const s = sample(frame, space, source, this.down.has(source));
       if (!s && this.grips.has(source)) this.trackingLost = true;
       if (!s?.down) {

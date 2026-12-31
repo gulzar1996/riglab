@@ -128,6 +128,17 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(
     async () => !!(await (await fetch("/api/placement")).json()),
   );
+  // Drag beyond both ends of the slider on the repositioned rig.
+  await point(0.13, -0.49, 1);
+  await point(-0.02, -0.49, 1);
+  await p.waitForFunction(
+    () => localStorage.getItem("rig-sensitivity") === "0.25",
+  );
+  await point(0.29, -0.49, 1);
+  await point(0.29, -0.49, 0);
+  await p.waitForFunction(
+    () => localStorage.getItem("rig-sensitivity") === "2",
+  );
   // Grip the right edge of the newly placed rim while a draft arrives.
   await p.evaluate(() => {
     const hand = device.controllers.right;
@@ -152,11 +163,8 @@ device.installRuntime({forceInstall:true})
   await point(0.28, -0.242, 0);
   await point(0.23, -0.175, 1);
   await point(0.23, -0.175, 0);
-  // Step directly in front of the released panel. K is now 9 cm right of center.
-  await p.evaluate(() => (device.position.x = 0.28));
-  await point(0.37, -0.315, 1);
-  await point(0.37, -0.315, 0);
-  await p.evaluate(() => (device.position.x = 0));
+  await point(0.347, -0.315, 1);
+  await point(0.347, -0.315, 0);
   assert.equal(await p.inputValue("#brief"), "Change to a flight stick");
   const taskResponse = p.waitForResponse(
     (r) => r.url() === base + "/api/tasks",
@@ -205,6 +213,10 @@ device.installRuntime({forceInstall:true})
   await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
   await p.waitForTimeout(700);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
+    "2",
+  );
   // Re-grab the stick's movement handle at the saved horizontal offset.
   await p.evaluate(() => {
     const c = device.controllers.right;
@@ -243,8 +255,8 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
   await p.waitForTimeout(700);
   async function tapPanel(x, y) {
-    const px = 0.35 + (0.839 * (x - 160) - 0.055 * (y - 160)) / 1000;
-    const py = -0.065 - (0.995 * (y - 160)) / 1000;
+    const px = 0.35 + (0.847 * (x - 160) - 0.042 * (y - 160)) / 1000;
+    const py = -0.065 - (0.997 * (y - 160)) / 1000;
     await point(px, py, 1);
     await point(px, py, 0);
   }

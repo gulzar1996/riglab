@@ -120,3 +120,32 @@ test("pinch and drag a pedal while steering, then release on tracking loss", () 
   assert.equal(xr.busy, false);
   rig.dispose();
 });
+
+test("fingertip captures the slider, blocks rig input and releases on tracking loss", async () => {
+  const { Sensitivity } = await import("../src/sensitivity.ts");
+  const mesh = new Mesh();
+  mesh.position.x = 0.3;
+  const slider = new Sensitivity(mesh, () => {});
+  const source = { hand: { get: (name) => name } };
+  let tip = new Vector3(0.285, 0, 0.04);
+  const frame = {
+    session: { inputSources: [source] },
+    getJointPose: () => tip && { transform: { position: tip } },
+  };
+  function sample() {
+    const used = new Set();
+    slider.frame(frame, {}, used, new Set(), false);
+    return used.has(source);
+  }
+  assert.equal(sample(), false);
+  tip.z = 0.003;
+  assert.equal(sample(), true);
+  assert.equal(slider.value, 1);
+  tip.x += 0.06;
+  assert.equal(sample(), true);
+  assert.equal(slider.value, 1.5);
+  tip = undefined;
+  sample();
+  assert.equal(slider.active, undefined);
+  assert.equal(slider.value, 1.5);
+});

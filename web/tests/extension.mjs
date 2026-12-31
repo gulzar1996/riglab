@@ -118,6 +118,7 @@ try {
     content:
       readFileSync("node_modules/iwer/build/iwer.js", "utf8") +
       `
+localStorage.setItem("rig-sensitivity", "2");
 window.device=new IWER.XRDevice(IWER.metaQuest3)
 device.installRuntime({forceInstall:true})
 window.WebSocket=class extends WebSocket {constructor(url,...args){
@@ -163,7 +164,7 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
     ),
   );
   await worker.evaluate(() =>
-    chrome.storage.local.set({ settings: { map: { "#0": 3 } } }),
+    chrome.storage.local.set({ settings: { scale: 0.25, map: { "#0": 3 } } }),
   );
   await game.waitForFunction(() =>
     Array.from(navigator.getGamepads()).some(
@@ -176,7 +177,9 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await q.waitForTimeout(500);
   await q.evaluate(() => (device.controllers.right.position.y += 0.08));
   await game.waitForFunction(() =>
-    Array.from(navigator.getGamepads()).some((p) => p?.axes[0] < -0.05),
+    Array.from(navigator.getGamepads()).some(
+      (p) => p?.axes[0] < -0.3 && p.axes[0] > -0.34,
+    ),
   );
   await q.evaluate(() =>
     device.controllers.left.updateButtonValue("trigger", 0.5),
@@ -184,7 +187,8 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await driver.waitForFunction(() =>
     Array.from(window.read()).some(
       (p) =>
-        p?.axes[0] < -0.05 &&
+        p?.axes[0] < -0.3 &&
+        p.axes[0] > -0.34 &&
         p.buttons[7].value === 0.75 &&
         p.buttons[6].value === 0.5,
     ),
@@ -220,6 +224,7 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await keyboard.goto("https://keys.example/");
   await keyboard.bringToFront();
   await popup.goto(new URL("popup.html", worker.url()).href);
+  assert.equal(await popup.locator("#scale").count(), 0);
   const override = async (enabled) => {
     await popup.waitForFunction(
       () => !document.querySelector("#wasd").disabled,

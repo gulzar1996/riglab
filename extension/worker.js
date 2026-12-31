@@ -19,11 +19,7 @@ function publish() {
   const axes = raw?.axes.map((a) => {
     const dead = settings.dead || 0;
     return (
-      Math.sign(a) *
-      Math.min(
-        1,
-        (Math.max(0, Math.abs(a) - dead) / (1 - dead)) * (settings.scale ?? 1),
-      )
+      Math.sign(a) * Math.min(1, Math.max(0, Math.abs(a) - dead) / (1 - dead))
     );
   });
   for (const port of ports.values())

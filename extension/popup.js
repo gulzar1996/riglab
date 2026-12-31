@@ -52,13 +52,11 @@ if (tab?.id != null) {
 }
 const { settings = { map: {} } } = await chrome.storage.local.get("settings");
 const save = () => chrome.storage.local.set({ settings });
-for (const key of ["scale", "dead"]) {
-  $(key).value = settings[key] ?? (key === "scale" ? 1 : 0);
-  $(key).oninput = () => {
-    settings[key] = Number($(key).value);
-    save();
-  };
-}
+$("dead").value = settings.dead ?? 0;
+$("dead").oninput = () => {
+  settings.dead = Number($("dead").value);
+  save();
+};
 const names =
   "A B X Y LB RB LT RT Select Start L3 R3 Up Down Left Right Home".split(" ");
 function row(k, title, initial) {

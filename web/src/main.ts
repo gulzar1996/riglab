@@ -6,6 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { build, lettering, type Design, type Rig } from "./model.ts";
 import { clamp } from "./motion.ts";
 import { Designer } from "./designer.ts";
+import { createSensitivity } from "./sensitivity.ts";
 import { Controls } from "./xr.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -101,7 +102,8 @@ async function start() {
     lettering("Mac offline", "#ffb080", 6),
   );
   notice.visible = false;
-  root.add(handle, notice);
+  const sensitivity = createSensitivity();
+  root.add(handle, notice, sensitivity.mesh);
   let rig: Rig,
     applied = "",
     pending: Snapshot | undefined,
@@ -118,7 +120,7 @@ async function start() {
     sender.stop();
     sender.connect();
   });
-  const xr = new Controls(root, handle, xrRotate);
+  const xr = new Controls(root, handle, xrRotate, sensitivity);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
   function fit() {
@@ -155,6 +157,7 @@ async function start() {
     inputNotice = "Mac offline";
     buttons = empty();
     designer.session(false);
+    sensitivity.mesh.visible = false;
     notice.visible = false;
     handle.material.color.setHex(0xcccccc);
     xr.reset();
@@ -165,6 +168,7 @@ async function start() {
     sender.connect();
     drag = undefined;
     designer.session(true);
+    sensitivity.mesh.visible = true;
     refreshNotice();
     handle.material.color.setHex(0xffffff);
     xr.reset();
@@ -177,7 +181,7 @@ async function start() {
     if (space && rig) {
       const view = frame.getViewerPose(space);
       if (view && frame.session.visibilityState === "visible") {
-        const used = designer.frame(frame, space, view);
+        const used = designer.frame(frame, space, view, sensitivity.active);
         xr.frame(frame, space, rig, used);
         if (xr.trackingLost && !xr.grips.size) angle = tilt = 0;
         buttons = xr.move ? empty() : samplePad(frame, space, used);
@@ -228,6 +232,8 @@ async function start() {
     handle.position.set(0, rig.bounds.min.y - 0.029, 0.009);
     notice.position.copy(handle.position);
     notice.position.y -= 0.034;
+    sensitivity.mesh.position.copy(handle.position);
+    sensitivity.mesh.position.y -= 0.09;
     el("name").textContent = s.model.name;
     el("kind").textContent = labels[s.model.type];
     el("metric").textContent = s.model.type === "stick" ? "Roll" : "Steering";
@@ -315,7 +321,7 @@ async function start() {
       pressed[c.button] = Math.max(pressed[c.button], c.value);
     rig.press(pressed);
     if (!desktop()) {
-      sender.send(rig, applied, angle, tilt, buttons);
+      sender.send(rig, applied, angle, tilt, buttons, sensitivity.value);
     } else live.draw(applied);
     if (desktop()) {
       const value = Math.round(-angle) + "°";
