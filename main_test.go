@@ -144,7 +144,6 @@ echo '{"type":"turn.completed"}'
 			res, _ := call(t, h, "POST", "/api/tasks", body, "owner", nil, 202)
 			var job task
 			json.Unmarshal([]byte(res), &job)
-			call(t, h, "POST", "/api/tasks", body, "owner", nil, 409)
 			call(t, h, "GET", "/api/tasks/"+job.ID, "", "", nil, 401)
 			seenReading := false
 			for {
@@ -289,5 +288,93 @@ esac
 				t.Fatal("unexpected task record", err)
 			}
 		})
+	}
+}
+
+func TestPromptQueue(t *testing.T) {
+	s, h := testServer(t)
+	s.cli = s.path("mock")
+	// Hold the first worker until both follow-ups are accepted.
+	script := `#!/bin/sh
+set -eu
+case "$(tail -1)" in
+ secret-first)
+  while [ ! -f ../../release ]; do sleep .02; done
+  sed 's/Apex GT/First/g' current.json > final.json ;;
+ secret-fail)
+  grep -q First current.json
+  echo '{}' > final.json ;;
+ secret-last)
+  sed 's/First/Last/g' current.json > final.json ;;
+ *) exit 1 ;;
+esac
+echo '{"type":"turn.completed"}'
+`
+	if err := os.WriteFile(s.cli, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s.timeout = 5 * time.Second
+	request := func(method, path, body string) task {
+		status := 200
+		if method == "POST" {
+			status = 202
+		}
+		b, _ := call(t, h, method, "/api/tasks"+path, body, "owner", nil, status)
+		var v task
+		if err := json.Unmarshal([]byte(b), &v); err != nil || v.ID == "" || strings.Contains(b, "secret") {
+			t.Fatalf("bad task: %s", b)
+		}
+		return v
+	}
+	submit := func(name string) task { return request("POST", "", `{"prompt":"secret-`+name+`"}`) }
+	get := func(v task) task { return request("GET", "/"+v.ID, "") }
+	first := submit("first")
+	fail := submit("fail")
+	last := submit("last")
+	if fail.Revision != 0 || get(last).Status != "queued" || get(fail).Status != "queued" {
+		t.Fatal("expected queued tasks without assigned revisions")
+	}
+	s.mu.Lock()
+	snapshot := s.snapshot()
+	s.mu.Unlock()
+	var state State
+	if json.Unmarshal(snapshot, &state) != nil || state.Waiting != 2 || state.TaskID != first.ID || bytes.Contains(snapshot, []byte("secret")) {
+		t.Fatal("invalid queue snapshot")
+	}
+	b, err := os.ReadFile(s.path("pending", last.ID+".json"))
+	if err != nil || bytes.Contains(b, []byte("secret")) {
+		t.Fatal("invalid pending marker")
+	}
+	if err := os.WriteFile(s.path("release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs.Wait()
+	if a, b, c := get(first), get(fail), get(last); a.Status != "completed" || a.Revision != 2 || b.Status != "failed" || b.Revision != 3 || c.Status != "completed" || c.Revision != 3 {
+		t.Fatalf("unexpected sequence: %+v %+v %+v", a, b, c)
+	}
+	if s.active || s.state.Waiting != 0 || !bytes.Contains(s.published.Model, []byte("Last")) {
+		t.Fatal("did not build on the last successful revision")
+	}
+}
+
+func TestQueueCapacityAndRestart(t *testing.T) {
+	s, h := testServer(t)
+	s.active = true
+	var waiting task
+	for i := 0; i < maxWaiting; i++ {
+		b, _ := call(t, h, "POST", "/api/tasks", `{"prompt":"private"}`, "owner", nil, 202)
+		if err := json.Unmarshal([]byte(b), &waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call(t, h, "POST", "/api/tasks", `{"prompt":"extra"}`, "owner", nil, 429)
+	h.Close()
+	restart, err := openServer(s.dir, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(restart.path("tasks", waiting.ID+".json"))
+	if err != nil || !bytes.Contains(b, []byte("service interrupted")) || bytes.Contains(b, []byte("private")) {
+		t.Fatal("waiting task not interrupted safely")
 	}
 }

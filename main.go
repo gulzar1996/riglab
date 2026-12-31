@@ -36,6 +36,7 @@ type State struct {
 	Status    string `json:"status"`
 	Draft     int    `json:"draft"`
 	StartedAt int64  `json:"startedAt,omitempty"`
+	Waiting   int    `json:"waiting,omitempty"`
 	Activity  string `json:"activity,omitempty"`
 }
 type server struct {
@@ -48,6 +49,7 @@ type server struct {
 	state           State
 	clients         map[chan []byte]bool
 	active          bool
+	queue           []queuedJob
 	stopping        bool
 	jobs            sync.WaitGroup
 	shutdown        context.Context
@@ -78,7 +80,7 @@ func openSeed(dir, token string, seed []byte) (*server, error) {
 	if os.Getenv("RIG_SPRITE") == "1" {
 		s.gateway = deepgramGateway
 	}
-	for _, sub := range []string{"placements", "tasks", "revisions", "workspace"} {
+	for _, sub := range []string{"placements", "tasks", "pending", "revisions", "workspace"} {
 		if err := os.MkdirAll(s.path(sub), 0700); err != nil {
 			return nil, err
 		}
@@ -108,19 +110,40 @@ func openSeed(dir, token string, seed []byte) (*server, error) {
 	}
 	s.state = State{Rig: s.published, Status: "idle"}
 	// A single service owns this data directory. Never resume stale drafts.
-	if b, e := os.ReadFile(s.path("active.json")); e == nil {
+	// Include the legacy single-worker marker when upgrading.
+	markers, err := os.ReadDir(s.path("pending"))
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{s.path("active.json")}
+	for _, m := range markers {
+		if strings.HasSuffix(m.Name(), ".json") {
+			paths = append(paths, s.path("pending", m.Name()))
+		}
+	}
+	for _, path := range paths {
+		b, e := os.ReadFile(path)
+		if errors.Is(e, os.ErrNotExist) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
 		var t task
-		if json.Unmarshal(b, &t) == nil && validID.MatchString(t.ID) {
-			t.Status = "failed"
-			t.Error = "service interrupted"
-			if t.Revision > 0 && t.Revision <= s.library.Latest {
-				t.Status = "completed"
-				t.Error = ""
-			}
-			if err := store(s.path("tasks", t.ID+".json"), t); err != nil {
-				return nil, err
-			}
-			os.Remove(s.path("active.json"))
+		if json.Unmarshal(b, &t) != nil || !validID.MatchString(t.ID) {
+			return nil, fmt.Errorf("invalid task marker: %s", path)
+		}
+		t.Status = "failed"
+		t.Error = "service interrupted"
+		if t.Revision > 0 && t.Revision <= s.library.Latest {
+			t.Status = "completed"
+			t.Error = ""
+		}
+		if err := store(s.path("tasks", t.ID+".json"), t); err != nil {
+			return nil, err
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
 		}
 	}
 	return s, nil

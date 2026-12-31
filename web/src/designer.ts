@@ -28,6 +28,7 @@ type Snapshot = {
   activity?: string;
   startedAt?: number;
   taskId?: string;
+  waiting?: number;
 };
 type Source = XRInputSource | number | "keyboard";
 const focusActions = new Map<string, Action>([
@@ -280,7 +281,6 @@ export class Designer {
       this.drag ||
       this.pending ||
       this.transcribing ||
-      this.busy ||
       this.snapshot.status === "offline"
     )
       return;
@@ -376,8 +376,16 @@ export class Designer {
         this.token = "";
         this.invalidate();
         this.message = "UNLOCK FIRST";
-      } else if (res.status !== 202)
-        this.message = res.status === 409 ? "BUSY" : "SEND FAILED";
+      } else if (res.status !== 202) {
+        if (
+          res.status === 429 &&
+          this.token &&
+          this.snapshot.status !== "offline"
+        ) {
+          this.review(prompt);
+          this.message = "QUEUE FULL";
+        } else this.message = "SEND FAILED";
+      }
     } catch {
       this.message = "CHECK NETWORK";
     } finally {
@@ -391,9 +399,9 @@ export class Designer {
     this.snapshot = s;
     this.message = "";
     if (
-      (this.busy && (!this.drag || this.prompt || this.transcribing)) ||
       s.status === "offline" ||
-      ((this.prompt || this.transcribing || this.pressed === "build") &&
+      (s.status === "idle" &&
+        (this.prompt || this.transcribing || this.pressed === "build") &&
         s.revision !== previousRevision)
     )
       this.cancel();
@@ -488,27 +496,27 @@ export class Designer {
         : "HOLD TO TALK");
     const lines = this.prompt
       ? [
-          this.pages.length > 1
-            ? `TAP ${this.page + 1}/${this.pages.length}`
-            : "REVIEW",
+          this.message === "QUEUE FULL"
+            ? this.message
+            : this.pages.length > 1
+              ? `TAP ${this.page + 1}/${this.pages.length}`
+              : "REVIEW",
           ...this.pages[this.page],
         ]
       : this.transcribing
         ? ["TRANSCRIBING…"]
         : this.pressed === "build" && !this.listening
           ? ["OPENING MIC…"]
-          : this.busy
-            ? [
-                ...this.history,
-                ...(s.draft && this.history.at(-1) !== "DRAFT " + s.draft
-                  ? ["DRAFT " + s.draft]
-                  : []),
-                time,
-              ]
-            : this.listening
-              ? ["> LISTENING", this.speech.wave(ms), time, "RELEASE TO REVIEW"]
-              : this.pending
-                ? ["SENDING…"]
+          : this.listening
+            ? ["> LISTENING", this.speech.wave(ms), time, "RELEASE TO REVIEW"]
+            : this.pending
+              ? ["SENDING…"]
+              : this.busy
+                ? [
+                    ...this.history.slice(-2),
+                    s.waiting ? time + " · " + s.waiting + " QUEUED" : time,
+                    this.message || (this.token ? "HOLD TO QUEUE" : ""),
+                  ]
                 : s.status === "offline"
                   ? ["RECONNECTING"]
                   : [

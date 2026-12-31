@@ -18,10 +18,18 @@ import (
 	"time"
 )
 
+const maxWaiting = 16
+
+// Only task metadata goes to disk. The brief lives until its turn runs.
+type queuedJob struct {
+	task   task
+	prompt string
+}
+
 type task struct {
 	ID       string `json:"taskId"`
 	Status   string `json:"status"`
-	Revision int    `json:"targetRevision"`
+	Revision int    `json:"targetRevision,omitempty"`
 	Error    string `json:"error,omitempty"`
 }
 
@@ -32,6 +40,13 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	for _, job := range s.queue {
+		if job.task.ID == name {
+			s.mu.Unlock()
+			reply(w, 200, job.task)
+			return
+		}
+	}
 	v, active, target := s.state, s.active, s.library.Latest+1
 	s.mu.Unlock()
 	if active && name == v.TaskID {
@@ -58,25 +73,78 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if s.active || s.stopping {
+	if s.stopping || s.shutdown.Err() != nil {
 		s.mu.Unlock()
-		http.Error(w, "task in progress", 409)
+		http.Error(w, "server stopping", 503)
 		return
 	}
-	t := task{id(), "queued", s.library.Latest + 1, ""}
-	if store(s.path("active.json"), t) != nil {
+	if len(s.queue) >= maxWaiting {
+		s.mu.Unlock()
+		http.Error(w, "queue full", 429)
+		return
+	}
+	t := task{ID: id(), Status: "queued"}
+	if !s.active {
+		t.Revision = s.library.Latest + 1
+	}
+	if err := store(s.path("pending", t.ID+".json"), t); err != nil {
 		s.mu.Unlock()
 		http.Error(w, "storage error", 500)
 		return
 	}
-	s.active = true
-	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, StartedAt: time.Now().UnixMilli()}
-	s.sendLocked()
+	if s.active {
+		s.queue = append(s.queue, queuedJob{t, body.Prompt})
+		s.state.Waiting = len(s.queue)
+		s.sendLocked()
+	} else {
+		s.launchLocked(t, body.Prompt)
+	}
 	s.mu.Unlock()
-	s.jobs.Add(1)
-	go func() { defer s.jobs.Done(); s.run(t, body.Prompt) }()
 	reply(w, 202, t)
 }
+
+func (s *server) launchLocked(t task, prompt string) {
+	s.active = true
+	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, StartedAt: time.Now().UnixMilli(), Waiting: len(s.queue)}
+	s.sendLocked()
+	s.jobs.Add(1)
+	go func() { defer s.jobs.Done(); s.run(t, prompt) }()
+}
+
+func (s *server) finishLocked(t task) {
+	if err := store(s.path("tasks", t.ID+".json"), t); err != nil {
+		log.Print(err)
+		return
+	}
+	if err := os.Remove(s.path("pending", t.ID+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Print(err)
+	}
+}
+
+// Keep the lock across handoff so no library change or new request can jump the queue.
+func (s *server) nextLocked() {
+	for len(s.queue) > 0 {
+		job := s.queue[0]
+		s.queue[0] = queuedJob{}
+		s.queue = s.queue[1:]
+		t := job.task
+		if s.stopping || s.shutdown.Err() != nil {
+			t.Error = "service interrupted"
+		} else {
+			// A failed predecessor doesn't consume a revision.
+			t.Revision = s.library.Latest + 1
+			if err := store(s.path("pending", t.ID+".json"), t); err == nil {
+				s.launchLocked(t, job.prompt)
+				return
+			}
+			t.Error = "storage error"
+		}
+		t.Status = "failed"
+		s.finishLocked(t)
+	}
+	s.active = false
+}
+
 func (s *server) stage(status string, draft []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -124,14 +192,10 @@ func (s *server) run(t task, prompt string) {
 		t.Status = "completed"
 		log.Printf("task %s: published revision=%d elapsed=%s", t.ID, t.Revision, time.Since(started).Round(time.Millisecond))
 	}
-	if err := store(s.path("tasks", t.ID+".json"), t); err == nil {
-		os.Remove(s.path("active.json"))
-	} else {
-		log.Print(err)
-	}
-	s.active = false
-	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status}
+	s.finishLocked(t)
+	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, Waiting: len(s.queue)}
 	s.sendLocked()
+	s.nextLocked()
 }
 
 func resultFile(dir, name string) ([]byte, error) {

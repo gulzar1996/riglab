@@ -19,6 +19,7 @@ type Snapshot = {
   status: string;
   draft: number;
   taskId?: string;
+  waiting?: number;
   activity?: string;
   startedAt?: number;
 };
@@ -316,7 +317,12 @@ async function start() {
           validating: "Checking…",
         } as Record<string, string>
       )[s.status];
-      status(text || "Connected", !text);
+      status(
+        text && s.waiting
+          ? text + " · " + s.waiting + " queued"
+          : text || "Connected",
+        !text,
+      );
       designer.update(s);
       apply(s);
     };

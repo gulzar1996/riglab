@@ -92,6 +92,8 @@ Keep this URL private. Anyone with the token can launch Codex jobs. Use HTTPS or
 
 Hold **BUILD**, wait for **LISTENING**, speak your change and release to transcribe. Review the text on the robot’s terminal. Tap the terminal to cycle through numbered pages. Select **✓** to submit the displayed prompt to Codex or **✕** to discard it and record again. Only the recording tab sees the transcript. Discarding a prompt does not undo the transcription charge.
 
+You can hold **BUILD** again while a design is running. Confirmed prompts run in the order received, each starting from the last successful design. A failed build restores the committed model and the queue continues. The terminal shows how many prompts are waiting.
+
 Use a mouse, touch, or focus BUILD and hold Space or Enter. Use Tab to move between review controls and Space or Enter to activate one. In MR aim and hold the trigger, pinch or touch the key. Use HTTPS or localhost and allow microphone access. If the permission dialog interrupts recording, hold BUILD again. You can also submit through the owner API below.
 
 On a local server, browser speech recognition may send audio to the browser provider. On a Sprite, the browser records audio in memory and uploads it on release to the owner-only POST /api/transcribe endpoint. Riglab sends the recording to Deepgram through the Fly connector and returns only `{"transcript":"…"}`. Riglab does not save recordings or send them or transcripts over the public WebSocket.
@@ -114,13 +116,13 @@ curl -fsS "$BASE/api/tasks" \
   --data '{"prompt":"Replace the wheel with a compact flight stick with an orange trigger and a rubber grip."}'
 ```
 
-A successful submission returns HTTP 202 and a taskId. A busy server returns 409. Prompts are limited to 4096 bytes. Poll a task with the following command after setting TASK_ID.
+A successful submission returns HTTP 202 and a taskId. One task runs at a time with room for 16 waiting prompts. The server returns 429 when the queue is full. Waiting tasks report `queued` and receive a `targetRevision` when their turn starts. Closing the browser does not cancel accepted tasks. Prompt text stays in memory while waiting, so a server restart marks waiting tasks as interrupted. Resubmit them after restart. Prompts are limited to 4096 bytes. Poll a task with the following command after setting TASK_ID.
 
 ```sh
 curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/api/tasks/$TASK_ID"
 ```
 
-The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig returns the selected committed revision and model. The stream also includes the controller list and library generation.
+The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. When prompts are waiting, `waiting` gives the count excluding the active job. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig returns the selected committed revision and model. The stream also includes the controller list and library generation.
 
 GET /api/controllers returns `revision`, `generation` and `controllers` with names, controller types, ordered revision IDs in `versions`, and protection flags. GET /api/controllers/{revision} returns an available committed model and its revision. POST /api/controllers accepts JSON with the target `revision` and current `generation`. DELETE on the same route also requires the selected revision’s name in `confirm`. Changes return 204. Stale generations and active design jobs return 409. Archived revisions are excluded. GET /health reports server availability.
 

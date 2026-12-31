@@ -546,6 +546,33 @@ window.SpeechRecognition=class {
       .isDisabled(),
   );
   await peer.close();
+  // A second voice prompt can be reviewed and queued during a live build.
+  await unlock();
+  const first = await p.request.post(base + "/api/tasks", {
+    headers: { Authorization: "Bearer test-only" },
+    data: { prompt: "First change" },
+  });
+  assert.equal(first.status(), 202);
+  await p.waitForFunction(() =>
+    document.querySelector("#progress").textContent.includes("HOLD TO QUEUE"),
+  );
+  await p.locator("#run").focus();
+  await p.keyboard.down("Space");
+  await p.waitForFunction(() => window.recording);
+  await p.keyboard.up("Space");
+  await p.waitForSelector("#confirm:not([hidden])", { state: "attached" });
+  await p.waitForSelector("#draft:not([hidden])", { state: "attached" });
+  const queued = p.waitForResponse((r) => r.url() === base + "/api/tasks");
+  await p.locator("#confirm").press("Enter");
+  assert.equal((await queued).status(), 202);
+  await p.waitForFunction(() =>
+    document.querySelector("#progress").textContent.includes("1 QUEUED"),
+  );
+  await p.waitForSelector("#status.online");
+  await p.waitForFunction(() =>
+    document.querySelector("#library-title").textContent.includes("V2 / 2"),
+  );
+
   assert.deepEqual(errors, []);
   console.log(
     "Passed robot drag, designer unlock, MR voice, submission, preview, XR placement, model swap, session continuity, reload and reset.",
