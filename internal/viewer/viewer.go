@@ -12,7 +12,7 @@ func Handler(host string, upstream *url.URL) http.Handler {
 		// Preserve the headset's Host for the WebSocket origin check.
 		p.Out.Host = p.In.Host
 		p.SetXForwarded()
-		if p.In.Method != "POST" {
+		if p.In.Method != "POST" && !(p.In.Method == "DELETE" && p.In.URL.Path == "/api/controllers") {
 			p.Out.Header.Del("Authorization")
 		}
 	}}

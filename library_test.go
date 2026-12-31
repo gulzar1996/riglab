@@ -36,13 +36,20 @@ func TestControllerLibrary(t *testing.T) {
 	}
 	change := func(method string, n, g int, name string, status int) {
 		t.Helper()
-		call(t, h, method, path, fmt.Sprintf(`{"revision":%d,"generation":%d,"confirm":%q}`, n, g, name), "", nil, status)
+		token := ""
+		if method == "DELETE" {
+			token = "owner"
+		}
+		call(t, h, method, path, fmt.Sprintf(`{"revision":%d,"generation":%d,"confirm":%q}`, n, g, name), token, nil, status)
 	}
 	change("DELETE", 5, 0, "Apex GT", 403)
 	change("POST", 2, 0, "", 204)
 	change("DELETE", 2, 1, "", 409)
 	change("POST", 3, 1, "", 204)
 	change("DELETE", 2, 1, "Maze Arcade", 409)
+	for _, token := range []string{"", "wrong"} {
+		call(t, h, "DELETE", path, `{"revision":3,"generation":2,"confirm":"Maze Arcade"}`, token, nil, 401)
+	}
 	change("DELETE", 3, 2, "Maze Arcade", 204)
 	if s.published.Revision != 5 {
 		t.Fatal("expected newest Apex GT")
@@ -82,7 +89,7 @@ func TestLibraryBusyAndMissingRevision(t *testing.T) {
 	s.mu.Unlock()
 	const request = `{"revision":1,"generation":1}`
 	call(t, h, "POST", "/api/controllers", request, "", nil, 409)
-	call(t, h, "DELETE", "/api/controllers", request, "", nil, 409)
+	call(t, h, "DELETE", "/api/controllers", request, "owner", nil, 409)
 	s.mu.Lock()
 	s.active = false
 	s.mu.Unlock()
@@ -97,13 +104,13 @@ func TestLibraryBusyAndMissingRevision(t *testing.T) {
 
 func TestLibraryCustomSeed(t *testing.T) {
 	seed := bytes.Replace(bundled("models/default.json"), []byte("Apex GT"), []byte("Custom"), 1)
-	s, err := openSeed(t.TempDir(), "", seed)
+	s, err := openSeed(t.TempDir(), "owner", seed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := httptest.NewServer(s.routes())
 	defer h.Close()
-	call(t, h, "DELETE", "/api/controllers", `{"revision":1,"generation":1,"confirm":"Custom"}`, "", nil, 204)
+	call(t, h, "DELETE", "/api/controllers", `{"revision":1,"generation":1,"confirm":"Custom"}`, "owner", nil, 204)
 	if describeModel(s.published).Name != "Apex GT" || s.library.Latest != 2 {
 		t.Fatal("missing protected fallback")
 	}

@@ -83,7 +83,7 @@ h2 {
 .description {
   /* Let the headline determine the shared column width. */
   contain: inline-size;
-  margin: clamp(6px, 1.5dvh, 18px) auto 0;
+  margin: calc(clamp(6px, 1.5dvh, 18px) + 4px) auto 0;
   font-size: clamp(14px, 2.125dvh, 17px);
   line-height: 1.55;
   word-spacing: 0.1em;
@@ -127,12 +127,24 @@ h1 span {
   display: block;
 }
 @media (max-width: 750px) and (orientation: portrait) {
+  #intro {
+    width: 92vw;
+  }
+  .description p:not(:first-child) {
+    display: none;
+  }
   .description {
+    line-height: 1.4;
     font-size: 14px;
-    margin-top: 6px;
+    margin-top: 10px;
   }
   h1 {
     font-size: min(4.85vw, 21px);
+  }
+}
+@media (max-width: 750px) and (orientation: portrait) and (max-height: 760px) {
+  .examples {
+    display: none;
   }
 }
 @media (max-height: 760px) {

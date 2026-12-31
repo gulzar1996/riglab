@@ -186,7 +186,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/controllers", s.controllers)
 	mux.HandleFunc("GET /api/controllers/{revision}", s.getRevision)
 	mux.HandleFunc("POST /api/controllers", s.changeController)
-	mux.HandleFunc("DELETE /api/controllers", s.changeController)
+	mux.HandleFunc("DELETE /api/controllers", s.owner(s.changeController))
 	mux.HandleFunc("GET /api/placement", s.placement)
 	mux.HandleFunc("PUT /api/placement", s.placement)
 	mux.HandleFunc("DELETE /api/placement", s.placement)

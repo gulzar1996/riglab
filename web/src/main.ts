@@ -131,7 +131,9 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
-  const designer = new Designer(scene, camera);
+  const designer = new Designer(scene, camera, (remove) =>
+    library.setDeleteAction(remove),
+  );
   if (token) void designer.unlock(token);
   const xr = new Controls(root, handle, xrRotate, sensitivity);
   const placementReady = xr.placement.load();
@@ -140,7 +142,7 @@ async function start() {
     if (!desktop()) return;
     const narrow = innerWidth < 751,
       short = innerHeight < 600;
-    const portrait = narrow && innerHeight > innerWidth && !short;
+    const portrait = narrow && innerHeight > innerWidth;
     // Leave room for the bottom panel and the handle beneath the model.
     const fill = portrait
       ? 0.27

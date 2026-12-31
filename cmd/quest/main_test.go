@@ -12,7 +12,7 @@ func TestViewer(t *testing.T) {
 	const host = "192.168.1.1:8443"
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := ""
-		if r.Method == "POST" {
+		if r.Method == "POST" || (r.Method == "DELETE" && r.URL.Path == "/api/controllers") {
 			want = "Bearer test"
 		}
 		if r.Host != host || r.Header.Get("Authorization") != want || r.Header.Get("X-Forwarded-Proto") != "https" {
@@ -28,6 +28,7 @@ func TestViewer(t *testing.T) {
 		status             int
 	}{
 		{host, "GET", "/", 204}, {host, "GET", "/assets/app.js", 204}, {host, "GET", "/ws", 204},
+		{host, "DELETE", "/api/controllers", 204}, {host, "DELETE", "/api/placement", 204},
 		{host, "GET", "/api/rig", 204}, {host, "PUT", "/api/placement", 204},
 		{host, "POST", "/api/transcribe", 204}, {host, "POST", "/api/tasks", 204}, {host, "POST", "/api/owner/check", 204}, {host, "GET", "/api/tasks/example", 404},
 		{"example.org", "GET", "/", 421},

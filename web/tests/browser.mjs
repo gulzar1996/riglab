@@ -410,7 +410,7 @@ window.SpeechRecognition=class {
   assert.ok(await p.locator("#name").isHidden());
   assert.match(
     await p.textContent("#progress"),
-    /^BUILD COMPLETE\s+HOLD TO TALK$/,
+    /^BUILD COMPLETE\s+talk to and describe a game controller you want to build$/,
   );
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.textContent("#kind"), "Flight\nstick");
@@ -446,7 +446,10 @@ window.SpeechRecognition=class {
   assert.equal(await p.getAttribute("#owner", "aria-label"), "Access");
   await p
     .locator("#progress")
-    .filter({ hasText: /^SYSTEM ONLINE\s+HOLD TO TALK$/ })
+    .filter({
+      hasText:
+        /^SYSTEM ONLINE\s+talk to and describe a game controller you want to build$/,
+    })
     .waitFor({ state: "attached" });
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
@@ -533,6 +536,20 @@ window.SpeechRecognition=class {
   await peer.mouse.down();
   await peer.mouse.move(type.x + type.width * 0.15, type.y + type.height / 2);
   await peer.mouse.up();
+  await peer.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex Flight",
+  );
+  for (const page of [p, peer]) {
+    assert.equal(
+      await page.getByRole("button", { name: "Delete controller" }).count(),
+      0,
+    );
+  }
+  await unlock();
+  await select(p, "Delete controller");
+  await p.click("#owner");
+  assert.equal(await p.getByRole("button", { name: /^Delete/ }).count(), 0);
+  await unlock();
   await select(p, "Delete controller");
   await select(p, "Cancel");
   await select(p, "Delete controller");

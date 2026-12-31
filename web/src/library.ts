@@ -158,6 +158,12 @@ export class Library {
       };
     };
   }
+  private remove?: (body: string) => Promise<Response>;
+  setDeleteAction(remove?: (body: string) => Promise<Response>) {
+    this.remove = remove;
+    this.confirm = false;
+    this.redraw();
+  }
   update(s: Catalog) {
     const changed = this.state?.generation !== s.generation;
     if (this.state?.status === "offline")
@@ -186,21 +192,24 @@ export class Library {
     if (this.state) this.update({ ...this.state, status: "offline" });
   }
   private async change(revision: number, confirm?: string) {
-    if (this.busy) return;
+    if (this.busy || (confirm && !this.remove)) return;
     this.sending = true;
     this.confirm = false;
     this.error = "";
     this.redraw();
     try {
-      const response = await fetch("/api/controllers", {
-        method: confirm ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          revision,
-          generation: this.state!.generation,
-          confirm,
-        }),
+      const body = JSON.stringify({
+        revision,
+        generation: this.state!.generation,
+        confirm,
       });
+      const response = confirm
+        ? await this.remove!(body)
+        : await fetch("/api/controllers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+          });
       if (!response.ok)
         this.error =
           response.status === 409
@@ -362,7 +371,7 @@ export class Library {
       ctx.roundRect(0, top, 360, 140 - top, 12);
       ctx.fill();
     }
-    if (this.confirm && active) {
+    if (this.confirm && this.remove && active) {
       const question = "Delete " + active.name + "?";
       const detail =
         active.versions.length === 1
@@ -402,7 +411,7 @@ export class Library {
           i = versions.indexOf(state?.revision ?? 0);
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
-        const canDelete = active && !active.protected;
+        const canDelete = !!this.remove && active && !active.protected;
         const arrow = !xr && (showSettings || canDelete) ? 32 : 42;
         const right = showSettings ? 306 : 358;
         const nextX = right - (canDelete ? 44 : 0) - arrow;

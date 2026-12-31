@@ -9,6 +9,11 @@ import {
 const $ = <E extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as E;
 const secure = window.isSecureContext;
+const talkHint = [
+  "talk to and describe",
+  "a game controller",
+  "you want to build",
+];
 const labels: Record<string, string> = {
   idle: "SYSTEM ONLINE",
   queued: "QUEUED",
@@ -72,6 +77,9 @@ export class Designer {
   constructor(
     scene: T.Scene,
     private camera: T.PerspectiveCamera,
+    private accessChanged: (
+      remove?: (body: string) => Promise<Response>,
+    ) => void,
   ) {
     this.bot.root.visible = !quest;
     scene.add(this.bot.root);
@@ -197,9 +205,9 @@ export class Designer {
     this.access.querySelector("[role=alert]")!.textContent = error;
     if (!this.access.open) this.access.showModal();
   }
-  private request(path: string, token: string, body?: string) {
+  private request(path: string, token: string, body?: string, method = "POST") {
     return fetch(path, {
-      method: "POST",
+      method,
       redirect: "error",
       headers: {
         Authorization: "Bearer " + token,
@@ -227,7 +235,25 @@ export class Designer {
 
     this.showAccess();
   }
+  private async deleteController(body: string) {
+    const token = this.token;
+    if (!token) throw new Error("Owner access required");
+    const response = await this.request(
+      "/api/controllers",
+      token,
+      body,
+      "DELETE",
+    );
+    if (response.status === 401 && this.token === token) {
+      this.token = "";
+      this.invalidate();
+    }
+    return response;
+  }
   private invalidate() {
+    this.accessChanged(
+      this.token ? (body) => this.deleteController(body) : undefined,
+    );
     if (!this.token) this.speech = this.browserSpeech;
     $("owner").setAttribute(
       "aria-label",
@@ -428,11 +454,12 @@ export class Designer {
   private layout() {
     const root = this.bot.root;
     const portrait = innerWidth < 751 && innerHeight > innerWidth;
+    const shortLandscape = innerHeight < 600 && innerWidth > innerHeight;
     const height = Math.min(
       Math.max(235, innerWidth * 0.23),
       440,
-      innerHeight * (portrait ? 0.15 : 0.47),
-      innerWidth * 0.48,
+      innerHeight * (portrait ? 0.21 : shortLandscape ? 0.56 : 0.47),
+      innerWidth * (shortLandscape ? 0.27 : 0.48),
     );
     // The terminal extends farther right than the balloon and rotor extend left.
     const right = height * 0.925;
@@ -442,7 +469,8 @@ export class Designer {
       innerWidth - right,
     );
     let y = T.MathUtils.clamp(
-      this.pos?.y ?? (portrait ? innerHeight * 0.4 : innerHeight * 0.56),
+      this.pos?.y ??
+        innerHeight * (portrait ? 0.365 : shortLandscape ? 0.68 : 0.56),
       height * 0.55,
       innerHeight - height * 0.54,
     );
@@ -491,9 +519,7 @@ export class Designer {
       .join(":");
     const action =
       this.message ||
-      (this.token && !this.speech.available()
-        ? "VOICE UNAVAILABLE"
-        : "HOLD TO TALK");
+      (this.token && !this.speech.available() ? "VOICE UNAVAILABLE" : "");
     const lines = this.prompt
       ? [
           this.message === "QUEUE FULL"
@@ -521,9 +547,8 @@ export class Designer {
                   ? ["RECONNECTING"]
                   : [
                       labels[s.status],
-                      s.status === "failed" ? "RIG RESTORED" : "",
-                      "",
-                      action,
+                      ...(s.status === "failed" ? ["RIG RESTORED"] : []),
+                      ...(action ? ["", "", action] : talkHint),
                     ];
     const progress =
       this.prompt ||
