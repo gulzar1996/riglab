@@ -20,7 +20,7 @@
     port = chrome.runtime.connect({ name: preview ? "preview" : "game" });
     port.onMessage.addListener(({ raw, ...state }) => {
       if (wasd) {
-        riglabKeys.update(state);
+        riglabKeys.update(state, raw?.arcade === true);
         if (preview) send({ raw, connected: state.connected });
         return;
       }

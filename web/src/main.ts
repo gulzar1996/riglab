@@ -207,6 +207,7 @@ async function start() {
   });
   const labels = {
     stick: "Flight stick",
+    arcade: "Arcade controller",
     wheel: "Racing wheel",
     handlebar: "Handlebars",
   };
@@ -247,14 +248,21 @@ async function start() {
     sensitivity.mesh.position.y -= 0.09;
     el("name").textContent = s.model.name;
     el("kind").textContent = labels[s.model.type];
-    el("metric").textContent = s.model.type === "stick" ? "Roll" : "Steering";
+    el("metric").textContent =
+      s.model.type === "arcade"
+        ? "Joystick X"
+        : s.model.type === "stick"
+          ? "Roll"
+          : "Steering";
     el("version").textContent = s.draft
       ? "Draft " + s.draft
       : "Revision " + String(s.revision).padStart(2, "0");
     hint.textContent =
       s.model.type === "wheel"
         ? "Drag the rim to steer"
-        : "Drag the control to move";
+        : s.model.type === "arcade"
+          ? "Drag the joystick or press a button"
+          : "Drag the control to move";
     fit();
   }
   function status(text: string, online = false) {

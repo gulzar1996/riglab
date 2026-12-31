@@ -65,6 +65,8 @@ For keyboard games, focus the game in Chrome and turn on **WASD override** below
 
 Defaults are `RIG_MAC_IP=192.168.178.27`, `RIG_HEADSET_IP=192.168.178.252`, `VITE_BRIDGE_URL=wss://192.168.178.27:8444/input`. Reserve these addresses or override them. The Vite setting must be supplied at frontend build time, including Sprite builds. For a different local web server port set `RIG_LOCAL_PORT` when running the Quest proxy. The extension listens through its own connection to `ws://127.0.0.1:8787/gamepad`. The bridge accepts one headset, drops superseded updates and clears stale state after 250 ms. In gamepad mode, games must poll the Gamepad API. Sites that block that API, wait exclusively for a connection event or require trusted events or physical devices may not work.
 
+For an **arcade controller**, ask the designer to “Build an arcade deck with a ball-top joystick, four WASD caps and two action buttons.” The joystick drives both left-stick axes. With **WASD override** enabled, tilt forward, left, back or right for W, A, S or D. Diagonals hold two keys. The mapped D-pad buttons also drive these keys. Update the Mac bridge and reload the Chrome extension together with the web client. See the [arcade example](web/tests/arcade.json).
+
 Ask the designer to “Add analog gas and brake pedals and bind two paddle shifters to LB and RB.” Existing designs keep their original geometry and bindings. The new starter wheel has working face buttons for fresh data directories. On Quest select **Designer access** on the entry screen before entering MR, or exit MR once to unlock and re-enter.
 
 ## Operating the rig
@@ -103,6 +105,8 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/api/tasks/$TASK_ID"
 The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig always returns the last published revision and model. GET /health reports server availability.
 
 Go runs [headless Codex](https://developers.openai.com/codex/noninteractive/) in a temporary workspace with a ten-minute timeout. Each valid change to draft.json can preview immediately. Only a successful turn and valid final.json can advance the revision. The server discards failed previews. Model swaps wait for release and preserve XR placement. See [model instructions](models/AGENTS.md) and [schema](models/rig.schema.json).
+
+Drafts, final designs and `bin/rig -validate web/tests/arcade.json` run the same physical checks. They flag duplicate solids, deep overlaps, sampled collisions with the base, obstructed or distant control faces, and grips with insufficient size or leverage. The checks approximate curved surfaces and sample joint angles. Small intersections can escape detection and deliberate overlaps can be flagged. Previously committed designs remain loadable. Verify comfort and reach on a headset.
 
 GET /api/placement sets the browser cookie and returns its pose or null. PUT accepts position in meters and an XYZW unit quaternion in rotation. DELETE clears the server record. Pose updates never go to other viewers.
 

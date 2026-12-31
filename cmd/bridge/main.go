@@ -25,6 +25,7 @@ type control struct {
 }
 type frame struct {
 	Origin   string    `json:"origin,omitempty"`
+	Arcade   bool      `json:"arcade,omitempty"`
 	WASD     bool      `json:"wasd"`
 	Model    string    `json:"model"`
 	Axes     []float64 `json:"axes"`

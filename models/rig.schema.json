@@ -5,7 +5,7 @@
   "properties":{
     "version":{"const":1},
     "name":{"type":"string","minLength":1,"maxLength":40,"pattern":"^[a-zA-Z0-9][a-zA-Z0-9 ._+-]*$"},
-    "type":{"enum":["wheel","stick","handlebar"]},
+    "type":{"enum":["wheel","stick","handlebar","arcade"]},
     "limit":{"type":"number","minimum":5,"maximum":540},
     "spring":{"type":"number","minimum":0,"maximum":25},
     "palette":{"type":"object","maxProperties":32,"propertyNames":{"pattern":"^[a-zA-Z][a-zA-Z0-9]*$"},"additionalProperties":{

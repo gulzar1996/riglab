@@ -127,7 +127,13 @@ super(url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
 
 
 }
-send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
+send(data){
+  if(this.url.endsWith('/input')){
+    window.sent=true;
+    if(window.arcadeFrame) data=JSON.stringify({...JSON.parse(data), ...window.arcadeFrame});
+  }
+  super.send(data)
+}}
 `,
   });
   if (managed) {
@@ -275,6 +281,33 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await keyboard.locator("canvas").focus();
   await q.evaluate(() => (device.controllers.right.position.y -= 0.16));
   await keyboard.waitForFunction(() => held.has("KeyD") && !held.has("KeyA"));
+  // Exercise the real LAN bridge and keyboard relay with arcade frames.
+  await q.evaluate(() => {
+    window.arcadeFrame = {
+      arcade: true,
+      axes: [-1, -1, 0, 0],
+      controls: [],
+      buttons: Array(17).fill(0),
+    };
+  });
+  await keyboard.waitForFunction(
+    () => held.size === 2 && held.has("KeyW") && held.has("KeyA"),
+  );
+  await q.evaluate(() => {
+    window.arcadeFrame.axes.fill(0);
+    window.arcadeFrame.controls = [
+      { id: "down", button: 13, value: 1 },
+      { id: "right", button: 15, value: 1 },
+    ];
+  });
+  await keyboard.waitForFunction(
+    () => held.size === 2 && held.has("KeyS") && held.has("KeyD"),
+  );
+  await q.evaluate(() => {
+    window.arcadeFrame.controls = [];
+  });
+  await keyboard.waitForFunction(() => held.size === 0);
+  await q.evaluate(() => delete window.arcadeFrame);
   await override(false);
   await keyboard.waitForFunction(() => held.size === 0);
   await keyboard.waitForFunction(() =>

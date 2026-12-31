@@ -4,6 +4,7 @@ export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
 export const empty = () => Array<number>(17).fill(0);
 export type State = {
   wasd: boolean;
+  arcade?: boolean;
   model: string;
   axes: number[];
   buttons: number[];
@@ -96,7 +97,15 @@ export class Sender {
     const packet: State = {
       wasd,
       model,
-      axes: [axis(-a), rig.design.type === "stick" ? axis(b) : 0, 0, 0],
+      arcade: rig.design.type === "arcade" || undefined,
+      axes: [
+        axis(-a),
+        rig.design.type === "stick" || rig.design.type === "arcade"
+          ? axis(b)
+          : 0,
+        0,
+        0,
+      ],
       buttons,
       controls: rig.controls.map(({ id, value, button }) => ({
         id,

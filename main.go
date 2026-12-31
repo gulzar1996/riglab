@@ -87,7 +87,7 @@ func openSeed(dir, token string, seed []byte) (*server, error) {
 		}
 	} else if err == nil {
 		if err = json.Unmarshal(b, &s.published); err == nil {
-			err = validate(s.published.Model)
+			err = checkModel(s.published.Model, false)
 		}
 	}
 	if err != nil {

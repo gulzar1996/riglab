@@ -1,0 +1,17 @@
+{"version":1,"name":"Cabinet 84","type":"arcade","limit":20,"spring":12,
+"palette":{"body":{"color":"#182335"},"trim":{"color":"#FFB440"},"red":{"color":"#E83644"},"steel":{"color":"#8593A1","metal":0.8}},
+"parts":[
+  {"shape":"box","mat":"body","size":[300,34,148],"at":[70,-17,0]},
+  {"shape":"ring","mat":"trim","size":[28,3],"rot":[-90,0,0],"at":[0,2,0]},
+  {"shape":"group","moving":true,"children":[
+    {"shape":"cylinder","mat":"steel","size":[6,82],"at":[0,41,0],"rot":[-90,0,0]},
+    {"shape":"sphere","mat":"red","size":[40,40,40],"at":[0,84,0],"grip":true}
+  ]},
+  {"shape":"group","at":[114,5,0],"rot":[-90,0,0],"children":[
+    {"shape":"cylinder","size":[14,10],"mat":"trim","at":[0,34,0],"control":{"id":"W","kind":"button","button":12}},
+    {"shape":"cylinder","size":[14,10],"mat":"trim","at":[-34,0,0],"control":{"id":"A","kind":"button","button":14}},
+    {"shape":"cylinder","size":[14,10],"mat":"trim","control":{"id":"S","kind":"button","button":13}},
+    {"shape":"cylinder","size":[14,10],"mat":"trim","at":[34,0,0],"control":{"id":"D","kind":"button","button":15}},
+    {"shape":"cylinder","size":[15,10],"mat":"red","at":[76,16,0],"control":{"id":"fire","kind":"button","button":0}}
+  ]}
+]}

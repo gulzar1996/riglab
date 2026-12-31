@@ -29,7 +29,7 @@ const riglabKeys = (() => {
     clearTimeout(timer);
     for (const code of held.keys()) release(code);
   }
-  function update({ axes, buttons }) {
+  function update({ axes, buttons }, arcade) {
     const target = document.activeElement;
     if (
       !axes ||
@@ -46,6 +46,14 @@ const riglabKeys = (() => {
     const wanted = new Set();
     function map(code, value, threshold) {
       if (value >= threshold * (held.has(code) ? 0.6 : 1)) wanted.add(code);
+    }
+    if (arcade) {
+      map("KeyW", -axes[1], 0.1);
+      map("KeyS", axes[1], 0.1);
+      map("KeyW", buttons[12], 0.2);
+      map("KeyS", buttons[13], 0.2);
+      map("KeyA", buttons[14], 0.2);
+      map("KeyD", buttons[15], 0.2);
     }
     map("KeyW", buttons[7], 0.2);
     map("KeyS", buttons[6], 0.2);

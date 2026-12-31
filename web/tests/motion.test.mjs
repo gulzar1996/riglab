@@ -158,3 +158,35 @@ test("fingertip captures the slider, blocks rig input and releases on tracking l
   assert.equal(slider.wasd, false);
   assert.equal(slider.value, 1.5);
 });
+
+test("arcade joystick and fixed directional caps send both axes without enabling WASD", async () => {
+  const { Sender, empty } = await import("../src/pad.ts");
+  const rig = build(JSON.parse(readFileSync("tests/arcade.json")));
+  const up = rig.controls.find((c) => c.id === "W");
+  const pos = () => up.mesh.getWorldPosition(new Vector3());
+  const rest = pos();
+  const [a, b] = delta("arcade", { x: 0, y: 1, z: 0 }, { x: -1, y: 1, z: -1 });
+  rig.steer(a, b);
+  assert.ok(pos().distanceTo(rest) < 1e-6);
+  up.value = 1;
+  rig.press([]);
+  assert.ok(Math.abs(pos().y - rest.y + 0.002) < 1e-6);
+  const sender = new Sender(() => {});
+  let packet;
+  sender.socket = {
+    readyState: WebSocket.OPEN,
+    bufferedAmount: 0,
+    send(data) {
+      packet = JSON.parse(data);
+    },
+  };
+  sender.send(rig, "1", a, b, empty(), 1, false);
+  assert.equal(packet.arcade, true);
+  assert.equal(packet.wasd, false);
+  assert.deepEqual(packet.axes, [-1, -1, 0, 0]);
+  assert.deepEqual(
+    packet.controls.find((c) => c.id === "W"),
+    { id: "W", button: 12, value: 1 },
+  );
+  rig.dispose();
+});

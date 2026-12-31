@@ -39,6 +39,7 @@ var schema = func() *jsonschema.Schema {
 
 type part struct {
 	Shape, Mat, Label string
+	At, Rot           vec
 	Control           *struct {
 		ID, Kind string
 		Button   float64
@@ -51,11 +52,16 @@ type part struct {
 
 const maxModel = 128 << 10
 
-func validate(b []byte) error {
+func validate(b []byte) error { return checkModel(b, true) }
+
+// Previously committed designs must remain loadable after tightening design checks.
+func checkModel(b []byte, geometry bool) error {
 	if len(b) > maxModel {
 		return errors.New("model exceeds 128 KiB")
 	}
 	var doc struct {
+		Type    string
+		Limit   float64
 		Palette map[string]any
 		Parts   []part
 	}
@@ -131,6 +137,9 @@ func validate(b []byte) error {
 	}
 	if joints != 1 || grips == 0 {
 		return errors.New("need one moving group with at least one grip")
+	}
+	if geometry {
+		return checkGeometry(doc.Type, doc.Limit, doc.Parts)
 	}
 	return nil
 }

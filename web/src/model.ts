@@ -30,7 +30,7 @@ type Part = {
 };
 export type Design = {
   name: string;
-  type: "wheel" | "stick" | "handlebar";
+  type: "wheel" | "stick" | "handlebar" | "arcade";
   limit: number;
   spring: number;
   palette: Record<string, Paint>;
