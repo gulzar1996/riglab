@@ -596,6 +596,31 @@ window.SpeechRecognition=class {
     document.querySelector("#library-title").textContent.includes("V2 / 2"),
   );
 
+  const phone = await b.newPage({ isMobile: true, reducedMotion: "reduce" });
+  await phone.goto(base);
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [320, 568],
+  ]) {
+    await phone.setViewportSize({ width, height });
+    const copy = phone.locator(".description");
+    assert.ok(await copy.locator(".examples").isVisible());
+    assert.ok(await copy.locator("p").last().isVisible());
+    const reachable = await copy.evaluate((el) => {
+      const { x, y, width, bottom } = el.getBoundingClientRect();
+      if (!el.contains(document.elementFromPoint(x + width / 2, y + 5)))
+        return false;
+      el.scrollTop = el.scrollHeight;
+      return (
+        el.scrollWidth <= el.clientWidth &&
+        el.lastElementChild.getBoundingClientRect().bottom <= bottom + 1
+      );
+    });
+    assert.ok(reachable, `Description must be readable at ${width}×${height}`);
+  }
+  await phone.close();
+
   assert.deepEqual(errors, []);
   console.log(
     "Passed robot drag, designer unlock, MR voice, submission, preview, XR placement, model swap, session continuity, reload and reset.",
