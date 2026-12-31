@@ -27,25 +27,27 @@ async function start() {
   const code = el("mac-code") as HTMLInputElement;
   const page = new URL(location.href);
   const target = el("mac-target");
-  if (isMacPage(page))
-    target.textContent = "Mac page open. Enter MR to connect.";
+  const check = el("mac-check") as HTMLAnchorElement;
+  let macHost = isMacPage(page) ? page.host : undefined;
+  if (macHost) target.textContent = "Mac page open. Enter MR to connect.";
   code.oninput = () => {
     code.setCustomValidity("");
     const link = macLink(code.value);
-    target.textContent =
-      link && isMacPage(page, link)
-        ? "This Mac · Connect to enter MR"
-        : (link ?? "");
+    target.textContent = link ? new URL(link).host : "";
+    check.hidden = !link;
+    if (link) check.href = new URL("/health", link).href;
   };
   form.onsubmit = (event) => {
     event.preventDefault();
     const link = macLink(code.value);
-    if (link && isMacPage(page, link)) el("enter").click();
-    else if (link) location.assign(link);
-    else {
+    if (!link) {
       code.setCustomValidity("Check the Mac code in the Riglab menu.");
       code.reportValidity();
+      return;
     }
+    // Keep the design, placement and XR session on the page the user opened.
+    macHost = new URL(link).host;
+    el("enter").click();
   };
   const autoEnter = quest && isMacPage(page) && location.hash !== "#mac";
   const supported = await navigator.xr
@@ -166,7 +168,7 @@ async function start() {
   });
   el("quest-owner").onclick = () => el("owner").click();
   function entered() {
-    sender.connect((enabled) => sensitivity.setWASD(enabled));
+    sender.connect((enabled) => sensitivity.setWASD(enabled), macHost);
     drag = undefined;
     designer.session(true);
     sensitivity.mesh.visible = true;

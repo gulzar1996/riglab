@@ -1,5 +1,4 @@
 import { clamp } from "./motion.ts";
-import { isMacPage } from "./mac-code.ts";
 import type { Rig } from "./model.ts";
 export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
 export const empty = () => Array<number>(17).fill(0);
@@ -36,14 +35,13 @@ export function samplePad(
 }
 export class Sender {
   socket?: WebSocket;
-  private managed = isMacPage(new URL(location.href));
   constructor(private notice: (s: string) => void) {}
   retry = 0;
   next = 0;
-  connect(setMode: (enabled: boolean) => void) {
+  connect(setMode: (enabled: boolean) => void, macHost?: string) {
     if (!quest) return;
-    const url = this.managed
-      ? "wss://" + location.host + "/input"
+    const url = macHost
+      ? "wss://" + macHost + "/input"
       : import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
     const ws = (this.socket = new WebSocket(url));
     ws.onmessage = ({ data }) => {
@@ -55,13 +53,16 @@ export class Sender {
     };
     ws.onclose = (event) => {
       if (this.socket !== ws) return;
-      if (this.managed && event.code === 1008) {
+      if (macHost && event.code === 1008) {
         this.notice("Input off");
         return;
       }
       this.notice("Mac offline");
       if (this.socket === ws)
-        this.retry = window.setTimeout(() => this.connect(setMode), 1800);
+        this.retry = window.setTimeout(
+          () => this.connect(setMode, macHost),
+          1800,
+        );
     };
   }
   stop() {

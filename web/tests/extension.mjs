@@ -122,7 +122,8 @@ localStorage.setItem("rig-sensitivity", "2");
 window.device=new IWER.XRDevice(IWER.metaQuest3)
 device.installRuntime({forceInstall:true})
 window.WebSocket=class extends WebSocket {constructor(url,...args){
-super(!${managed} && url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
+if(url.endsWith('/input'))window.inputURL=url;
+super(url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
 
 
 }
@@ -139,16 +140,18 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
     await q.locator("#mac-connect button").click();
     assert.ok(await q.locator("#mac-code:invalid").count());
     await q.locator("#mac-code").fill("z6j");
-    const link = "https://192.168.178.27:8443/mac/";
-    assert.equal(await q.locator("#mac-target").textContent(), link);
-    await q.route(link, (route) =>
-      route.fulfill({ contentType: "text/html", body: "Mac bridge" }),
+    assert.equal(
+      await q.locator("#mac-target").textContent(),
+      "192.168.178.27:8443",
     );
+    assert.equal(
+      await q.locator("#mac-check").getAttribute("href"),
+      "https://192.168.178.27:8443/health",
+    );
+    await q.locator("#wasd").check();
     await q.locator("#mac-connect button").click();
-    await q.waitForURL(link);
-  }
-  await q.goto(managed ? "https://127.0.0.1:" + input + "/mac/" : base);
-  if (!managed) {
+  } else {
+    await q.goto(base);
     await q.waitForFunction(
       () => document.querySelector("#name").textContent !== "Loading…",
     );
@@ -160,6 +163,13 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   if (managed) {
     await q.waitForFunction(() => window.sent);
     assert.ok(connected);
+    assert.equal(q.url(), base + "/");
+    assert.equal(
+      await q.evaluate(() => window.inputURL),
+      "wss://192.168.178.27:8443/input",
+    );
+    assert.ok(await q.locator("#wasd").isChecked());
+    await q.evaluate(() => document.querySelector("#wasd").click());
   }
   await q.waitForTimeout(500);
   await q.evaluate(() => {
@@ -299,6 +309,15 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
         (p) => p?.id === "Riglab Virtual Controller",
       ),
   );
+  if (managed) {
+    await q.goto("https://127.0.0.1:" + input + "/mac/");
+    await q.waitForFunction(() => window.sent);
+    assert.equal(
+      await q.evaluate(() => window.inputURL),
+      "wss://127.0.0.1:" + input + "/input",
+    );
+    await q.evaluate(() => device.activeSession.end());
+  }
   assert.equal(await game.locator("pre").count(), 1);
   console.log(
     "Passed Quest entry, bridge, extension, trigger, remap and disconnect",

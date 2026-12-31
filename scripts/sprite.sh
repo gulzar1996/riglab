@@ -51,7 +51,14 @@ deploy)
   fly sprites file push -o "$org" -s "$name" scripts/serve.sh "$base/serve.sh"
   remote sh -ec 'cd "$1/bin"; chmod 700 rig.next; mv rig.next rig' sh "$base"
   fly sprites services register -o "$org" -s "$name" http --port 8080 --restart always --cwd "$base" -- /bin/sh "$base/serve.sh"
+  # Registering an unchanged service definition can leave the old binary running.
+  fly sprites services restart -o "$org" -s "$name" http
   remote curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8080/health
+  served=$(remote curl -fsS http://127.0.0.1:8080/)
+  if [ "$served" != "$(cat web/dist/index.html)" ]; then
+    echo "Sprite is not serving the frontend from this build." >&2
+    exit 1
+  fi
   fly sprites config update -o "$org" "$name" --url-auth public
   fly sprites url -o "$org" -s "$name"
   ;;

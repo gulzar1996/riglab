@@ -47,7 +47,12 @@
           spellcheck="false"
         />
         <button>Connect</button>
-        <output id="mac-target" for="mac-code"></output>
+        <div class="mac-details">
+          <output id="mac-target" for="mac-code"></output>
+          <a id="mac-check" target="_blank" rel="noopener noreferrer" hidden
+            >Check connection</a
+          >
+        </div>
       </form>
       <span id="status" aria-live="polite">Connecting</span>
     </header>

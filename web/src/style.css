@@ -464,13 +464,17 @@ body:not(.quest) #quest-owner {
   padding: 0 16px;
   border-radius: 24px;
 }
-#mac-target {
+.mac-details {
   position: absolute;
   top: 100%;
   width: 100%;
   text-align: center;
   font: 14px monospace;
   color: #ccc;
+}
+#mac-check {
+  color: #ffa07a;
+  margin-left: 6px;
 }
 #sensitivity-control {
   position: fixed;
