@@ -360,6 +360,21 @@ footer {
   font-size: clamp(14px, 1.14vw, 21px);
   letter-spacing: -0.036em;
 }
+#vr-preview {
+  pointer-events: none;
+  gap: 0.45em;
+  min-height: 2.5em;
+  padding: 0 1em;
+  border-radius: 2em;
+  background: #efeff1;
+  color: #707077;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#vr-preview svg {
+  width: 1.25em;
+  height: 1.25em;
+}
 #gauge {
   gap: 0.45em;
   opacity: 0;
@@ -773,7 +788,7 @@ body:not(.quest) #quest-owner {
 @media (pointer: coarse) and (max-width: 750px) and (orientation: portrait),
   (pointer: coarse) and (max-height: 600px) and (orientation: landscape) {
   body:not(.quest) {
-    --keys-bottom: calc(6px + env(safe-area-inset-bottom));
+    --keys-bottom: calc(36px + env(safe-area-inset-bottom));
     --keys-width: min(144px, 44vw);
   }
   body:not(.quest) .actions {
@@ -791,6 +806,14 @@ body:not(.quest) #quest-owner {
     bottom: var(--keys-bottom);
     height: 52px;
   }
+  #vr-preview {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    min-height: 26px;
+  }
   #gauge {
     margin-left: auto;
     flex-direction: column;
@@ -805,12 +828,12 @@ body:not(.quest) #quest-owner {
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    bottom: var(--keys-bottom);
-    width: var(--keys-width);
+    bottom: calc(var(--keys-bottom) + 2px);
+    width: calc(var(--keys-width) - 4px);
     background: #242126;
-    border-radius: 16px;
-    padding: 4px;
-    gap: 6px;
+    border-radius: 14px;
+    padding: 2px;
+    gap: 4px;
   }
   #designer-keys button {
     flex: 1;

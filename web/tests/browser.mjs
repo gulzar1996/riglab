@@ -161,7 +161,10 @@ window.SpeechRecognition=class {
   await waitForGauge("1");
   await p.evaluate(() => window.dispatchEvent(new Event("riglab-stop")));
   await waitForGauge("0");
-  assert.equal(await p.locator("footer button").count(), 0);
+  const vrPreview = p.getByRole("button", { name: "Open this in VR" });
+  assert.ok(await vrPreview.isVisible());
+  assert.ok(await vrPreview.isDisabled());
+  assert.ok((await vrPreview.boundingBox()).x >= compact.x + compact.width);
   await p.mouse.wheel(0, -100);
   await p.mouse.dblclick(120, 400);
   assert.equal(await p.locator("#brief").count(), 0);
@@ -648,6 +651,9 @@ window.SpeechRecognition=class {
     assert.ok(key.height >= 44 && key.y + key.height <= height);
     assert.ok(Math.abs(key.x + key.width / 2 - width / 2) < 1);
     assert.ok(library.y + library.height <= key.y);
+    const vr = await phone.locator("#vr-preview").boundingBox();
+    assert.ok(vr.y >= key.y + key.height && vr.y + vr.height <= height);
+    assert.ok(await phone.locator("#vr-preview").isDisabled());
     const github = await phone.locator("#github").boundingBox();
     const lock = await phone.locator("#owner").boundingBox();
     assert.ok(github.x >= 0 && github.x + github.width <= lock.x);
@@ -718,6 +724,7 @@ window.SpeechRecognition=class {
   assert.deepEqual(prompts, ["Mobile build"]);
   await phone.evaluate(() => document.body.classList.add("quest"));
   assert.ok(await run.isHidden());
+  assert.ok(await phone.locator("#vr-preview").isHidden());
   await phone.close();
 
   assert.deepEqual(errors, []);
