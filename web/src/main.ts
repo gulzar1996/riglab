@@ -54,7 +54,7 @@ async function start() {
   scene.add(root);
   const handle = new T.Mesh(
     new T.CapsuleGeometry(0.006, 0.078, 8, 24).rotateZ(Math.PI / 2),
-    new T.MeshBasicMaterial({ color: 0xffffff }),
+    new T.MeshBasicMaterial({ color: 0xcccccc }),
   );
   const notice = new T.Mesh(new T.PlaneGeometry(0.21, 0.036), lettering(""));
   notice.visible = false;
@@ -74,14 +74,14 @@ async function start() {
     if (!desktop()) return;
     const narrow = innerWidth < 751,
       short = innerHeight < 600;
-    const fill = short ? 0.58 : narrow ? 0.41 : 0.574;
+    const fill = short ? 0.48 : narrow ? 0.49 : 0.574;
     camera.position.set(
       0,
-      narrow || short ? 0 : -span * 0.078,
+      -span * 0.095,
       span /
         (2 *
           Math.tan(Math.PI / 10) *
-          Math.min(fill, camera.aspect * (narrow ? 0.77 : 0.51)) *
+          Math.min(fill, camera.aspect * (narrow ? 0.86 : 0.54)) *
           zoom),
     );
     camera.quaternion.identity();
@@ -100,11 +100,13 @@ async function start() {
   reset();
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
+    handle.material.color.setHex(0xcccccc);
     xr.reset();
     requestAnimationFrame(reset);
   });
   renderer.xr.addEventListener("sessionstart", () => {
     drag = undefined;
+    handle.material.color.setHex(0xffffff);
     xr.reset();
     angle = tilt = 0;
   });
