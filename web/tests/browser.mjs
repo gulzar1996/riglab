@@ -644,6 +644,15 @@ window.SpeechRecognition=class {
     const copy = phone.locator(".description");
     assert.ok(await copy.locator(".examples").isVisible());
     assert.ok(await copy.locator("p").last().isVisible());
+    const titleWidth = await phone.locator("h1").evaluate((title) => {
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      return range.getBoundingClientRect().width;
+    });
+    assert.ok(
+      Math.abs((await copy.boundingBox()).width - titleWidth) < 1,
+      `Subtitle should match the title width at ${width}×${height}`,
+    );
     const fullyVisible = await copy.evaluate((el) => {
       const { top, bottom } = el.getBoundingClientRect();
       return (
