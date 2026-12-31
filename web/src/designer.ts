@@ -226,8 +226,11 @@ export class Designer {
   }
   private invalidate() {
     if (!this.token) this.speech = this.browserSpeech;
-    $("owner").title = this.token ? "Lock designer" : "Designer access";
-    $("owner").textContent = this.token ? "Lock" : "Access";
+    $("owner").setAttribute(
+      "aria-label",
+      this.token ? "Lock designer" : "Access",
+    );
+    $("owner").classList.toggle("unlocked", !!this.token);
     $("quest-owner").textContent = this.token
       ? "Lock designer"
       : "Designer access";

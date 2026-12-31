@@ -17,11 +17,12 @@ body {
   user-select: none;
 }
 .poster {
+  container-type: inline-size;
   position: absolute;
   width: min(78vw, 116dvh);
   left: 50%;
   transform: translateX(-50%);
-  top: 16%;
+  top: 9%;
   font-size: 0.88rem;
 }
 .caption {
@@ -29,19 +30,18 @@ body {
   justify-content: space-between;
   margin: 0 1.1% 1.3dvh;
 }
-.poster svg {
-  display: block;
-  width: 100%;
-  height: min(27dvh, 21vw);
-  overflow: visible;
-}
-.poster text {
+#kind {
+  white-space: pre;
+  text-align: center;
+  text-transform: uppercase;
   font:
-    bold 100px Arial,
+    bold min(25cqw, 19dvh)/0.82 Arial,
     sans-serif;
-  letter-spacing: -5px;
+  letter-spacing: -0.05em;
 }
-h1,
+#kind.long {
+  font-size: min(14cqw, 19dvh);
+}
 h2 {
   font:
     normal min(8.7dvh, 8vw)/1 "Times New Roman",
@@ -50,12 +50,8 @@ h2 {
   margin: 0;
 }
 h1 {
-  position: absolute;
-  top: 85%;
-  transform: translateY(-50%);
-  text-align: center;
-  width: 100%;
-  padding: 0 4vw;
+  margin: 0;
+  font: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -74,8 +70,7 @@ footer,
 .actions,
 button,
 #status,
-#gauge,
-.tools {
+#gauge {
   display: flex;
   align-items: center;
 }
@@ -123,6 +118,19 @@ sup {
   transform: translateY(-0.46em);
   margin-right: 0.25em;
 }
+body:has(#sensitivity-control[hidden]) #help {
+  display: none;
+}
+#owner {
+  width: 44px;
+  border-radius: 50%;
+}
+#owner:hover {
+  background: #eee;
+}
+#owner.unlocked .shackle {
+  display: none;
+}
 button svg {
   width: 1em;
   height: 1em;
@@ -137,6 +145,7 @@ button svg {
   width: 0.8em;
 }
 #status {
+  margin-left: auto;
   gap: 0.45em;
   font-size: 0.88rem;
 }
@@ -147,8 +156,8 @@ button svg {
   border-radius: 50%;
   background: #df5521;
 }
-#status.online:before {
-  background: #14854b;
+#status.online {
+  clip-path: inset(100%);
 }
 footer {
   bottom: 2dvh;
@@ -176,35 +185,6 @@ footer {
   width: 2px;
   height: 13px;
   background: black;
-}
-.tools {
-  margin-right: -0.65em;
-}
-.tools button {
-  min-width: 2.55em;
-}
-.tools button:hover {
-  background: #eee;
-  border-radius: 50%;
-}
-.tools svg {
-  width: 1.2em;
-  height: 1.2em;
-}
-#zoom {
-  min-width: 3em;
-}
-#reset {
-  margin-left: 0.65em;
-  position: relative;
-}
-#reset:before {
-  content: "";
-  position: absolute;
-  left: -0.36em;
-  width: 1px;
-  height: 1.2em;
-  background: #ccc;
 }
 dialog {
   width: min(90vw, 430px);
@@ -250,22 +230,8 @@ p {
     width: min(94vw, 116dvh);
     top: 18%;
   }
-  .poster svg {
-    height: min(32vw, 26dvh);
-  }
   .caption {
     margin-inline: 2%;
-  }
-  h1 {
-    font-size: min(8dvh, 14vw);
-    top: 81%;
-  }
-  #status.online {
-    font-size: 0;
-  }
-  #status.online:before {
-    width: 7px;
-    height: 7px;
   }
   .actions {
     left: auto;
@@ -277,18 +243,11 @@ p {
     top: 90%;
     font-size: 13px;
   }
-  #status.online {
-    top: calc(50% - 3px);
-    left: 46px;
-  }
   .scale {
     display: none;
   }
   #hint {
     bottom: calc(100% + 0.5dvh);
-  }
-  .tools button {
-    min-width: 2.4em;
   }
 }
 @media (max-height: 600px) {
@@ -303,10 +262,6 @@ p {
   }
   #hint {
     display: none;
-  }
-  h1 {
-    top: 81%;
-    font-size: 7.5dvh;
   }
 }
 #run,
@@ -334,7 +289,7 @@ p {
   color: #ad3022;
 }
 body:not(.quest) #enter,
-.quest :is(main .poster, h1, footer, #monitor, #help, #status, .brand) {
+.quest :is(main .poster, footer, #monitor, #help, #status) {
   display: none;
 }
 .quest header {
@@ -354,26 +309,16 @@ body:not(.quest) #enter,
   border-radius: 4em;
 }
 #monitor {
-  position: fixed;
-  left: var(--edge);
-  top: calc(44px + 3dvh);
   background: #191b20;
   color: white;
   border-radius: 14px;
   padding: 12px 16px;
   font: 14px/1.35 system-ui;
   letter-spacing: 0;
-  max-height: 73dvh;
-  overflow: auto;
-  z-index: 2;
 }
-#monitor[open] {
-  width: min(284px, 90vw);
-  box-shadow: 0 12px 35px #0003;
-}
-#monitor summary {
-  cursor: pointer;
-  font-weight: 600;
+#owner svg {
+  width: 24px;
+  height: 24px;
 }
 #monitor label {
   display: grid;
@@ -494,8 +439,7 @@ body:not(.quest) #quest-owner {
   cursor: default;
 }
 #library-title,
-#hint,
-h1 {
+#hint {
   position: absolute;
   clip-path: inset(100%);
   pointer-events: none;
@@ -612,10 +556,11 @@ h1 {
 }
 @media (max-width: 750px) and (orientation: portrait) {
   .caption {
+    max-width: 34%;
     flex-direction: column;
     gap: 4px;
   }
-  .poster svg {
+  #kind {
     margin-top: 7dvh;
   }
 }

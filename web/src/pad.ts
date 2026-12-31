@@ -150,7 +150,7 @@ export function monitor() {
     enabled = false;
     latest = null;
   });
-  // Subscribe to the moving preview even with the monitor collapsed.
+  // Subscribe to the moving preview even with the controls dialog closed.
   window.dispatchEvent(new Event("riglab-preview"));
   const read = () => (performance.now() - at < 250 ? latest : null);
   let previous = 0;
@@ -158,7 +158,7 @@ export function monitor() {
     read,
     draw(model: string) {
       const now = performance.now();
-      if (now - previous < 40 || !($("monitor") as HTMLDetailsElement).open)
+      if (now - previous < 40 || !($("dialog") as HTMLDialogElement).open)
         return;
       previous = now;
       if (now - last > 1000) {

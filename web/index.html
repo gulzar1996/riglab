@@ -21,22 +21,24 @@
     <main>
       <div class="poster">
         <div class="caption">
-          <span id="kind">Racing wheel</span><span id="version"></span>
+          <h1 id="name">Loading…</h1>
+          <span id="version"></span>
         </div>
-        <svg viewBox="0 0 500 76" preserveAspectRatio="none" aria-hidden="true">
-          <text x="0" y="73" textLength="496" lengthAdjust="spacingAndGlyphs">
-            RIGLAB
-          </text>
-        </svg>
+        <div id="kind"></div>
       </div>
-      <h1 id="name">Loading…</h1>
       <div id="view"></div>
     </main>
     <header>
-      <div class="brand">Riglab</div>
       <div class="actions">
-        <button id="owner">Access</button
-        ><button id="help"><sup>(1)</sup> Controls</button>
+        <button id="owner" aria-label="Access">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="11" rx="3" />
+            <path d="M7 10V7a5 5 0 0 1 10 0" />
+            <path class="shackle" d="M17 7v3" />
+            <path d="M12 14v3" />
+          </svg>
+        </button>
+        <button id="help">Controls</button>
         <button id="quest-owner">Designer access</button>
         <button id="enter">
           <sup>(2)</sup> Enter MR
@@ -85,52 +87,12 @@
         /></label>
       </div>
     </section>
-    <details id="monitor">
-      <summary>Gamepad</summary>
-      <p id="link">Waiting for Riglab Gamepad</p>
-      <div id="raw"></div>
-      <label
-        >Steer <meter id="meter0" min="-1" max="1"></meter><output></output
-      ></label>
-      <label
-        >Pitch <meter id="meter1" min="-1" max="1"></meter><output></output
-      ></label>
-      <label
-        >Gas <meter id="meter2" min="0" max="1"></meter><output></output
-      ></label>
-      <label
-        >Brake <meter id="meter3" min="0" max="1"></meter><output></output
-      ></label>
-      <div id="padkeys"></div>
-      <a href="/tester.html" target="_blank" rel="noopener"
-        >Open driving tester ↗</a
-      >
-    </details>
     <footer>
       <div id="gauge">
         <span id="metric">Steering</span><strong id="degrees">0°</strong>
         <div class="scale"><i></i></div>
       </div>
       <div id="hint" role="status">Drag the rim to steer</div>
-      <div class="tools">
-        <button id="minus" title="Zoom out" aria-label="Zoom out">
-          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
-        </button>
-        <button id="zoom" title="Reset zoom">100%</button>
-        <button id="plus" title="Zoom in" aria-label="Zoom in">
-          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
-        </button>
-        <button id="reset" title="Reset view" aria-label="Reset view">
-          <svg viewBox="0 0 24 24">
-            <path d="M4 10a8.3 8.3 0 1 1 1.4 7 M4 4v6h6" />
-          </svg>
-        </button>
-        <button id="expand" title="Fullscreen" aria-label="Fullscreen">
-          <svg viewBox="0 0 24 24">
-            <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" />
-          </svg>
-        </button>
-      </div>
     </footer>
     <button id="run" aria-label="Hold BUILD to speak"></button
     ><button id="confirm" hidden>Confirm build</button
@@ -150,6 +112,26 @@
       <form method="dialog"><button aria-label="Close">×</button></form>
       <h2>Rig controls</h2>
       <p id="support"></p>
+      <section id="monitor" aria-label="Gamepad">
+        <p id="link">Waiting for Riglab Gamepad</p>
+        <div id="raw"></div>
+        <label
+          >Steer <meter id="meter0" min="-1" max="1"></meter><output></output
+        ></label>
+        <label
+          >Pitch <meter id="meter1" min="-1" max="1"></meter><output></output
+        ></label>
+        <label
+          >Gas <meter id="meter2" min="0" max="1"></meter><output></output
+        ></label>
+        <label
+          >Brake <meter id="meter3" min="0" max="1"></meter><output></output
+        ></label>
+        <div id="padkeys"></div>
+        <a href="/tester.html" target="_blank" rel="noopener"
+          >Open driving tester ↗</a
+        >
+      </section>
       <h3>Rig designer</h3>
       <p>
         Unlock before entering MR. Hold BUILD and speak, then release to review.

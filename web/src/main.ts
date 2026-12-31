@@ -178,7 +178,6 @@ async function start() {
     );
     camera.quaternion.identity();
     camera.updateProjectionMatrix();
-    el("zoom").textContent = Math.round(zoom * 100) + "%";
   }
   function reset() {
     if (!desktop()) return;
@@ -284,7 +283,12 @@ async function start() {
     sensitivity.mesh.position.copy(handle.position);
     sensitivity.mesh.position.y -= 0.09;
     el("name").textContent = s.model.name;
-    el("kind").textContent = labels[s.model.type];
+    const kind = el("kind");
+    kind.textContent = labels[s.model.type].replace(" ", "\n");
+    kind.classList.toggle(
+      "long",
+      s.model.type === "arcade" || s.model.type === "handlebar",
+    );
     el("metric").textContent =
       s.model.type === "arcade"
         ? "Joystick X"
@@ -496,19 +500,10 @@ async function start() {
     drag = undefined;
   };
   canvas.ondblclick = reset;
-  function setZoom(z: number) {
-    zoom = Math.min(2, Math.max(0.5, z));
+  canvas.onwheel = (e) => {
+    zoom = Math.min(2, Math.max(0.5, zoom * Math.exp(-e.deltaY * 0.001)));
     fit();
-  }
-  canvas.onwheel = (e) => setZoom(zoom * Math.exp(-e.deltaY * 0.001));
-  el("plus").onclick = () => setZoom(zoom + 0.1);
-  el("minus").onclick = () => setZoom(zoom - 0.1);
-  el("zoom").onclick = () => setZoom(1);
-  el("reset").onclick = reset;
-  el("expand").onclick = () =>
-    document.fullscreenElement
-      ? document.exitFullscreen()
-      : document.documentElement.requestFullscreen();
+  };
   const dialog = el("dialog") as HTMLDialogElement;
   el("help").onclick = () => dialog.showModal();
   el("forget").onclick = async () => {

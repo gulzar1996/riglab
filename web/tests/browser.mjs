@@ -94,11 +94,14 @@ window.SpeechRecognition=class {
     () => parseInt(document.querySelector("#degrees").textContent) !== 0,
   );
   await p.mouse.up();
-  await p.click("#plus");
-  assert.equal(await p.textContent("#zoom"), "110%");
-  await p.click("#reset");
+  assert.equal(await p.locator("footer button").count(), 0);
+  await p.mouse.wheel(0, -100);
+  await p.mouse.dblclick(120, 400);
   assert.equal(await p.locator("#brief").count(), 0);
 
+  assert.ok(await p.locator("#help").isHidden());
+  assert.ok(await p.locator("#monitor").isHidden());
+  assert.equal(await p.getAttribute("#owner", "title"), null);
   await p.click("#owner");
   assert.match(await p.innerText("#access"), /\?token=/);
   assert.equal(await p.locator("#access input").count(), 0);
@@ -108,7 +111,7 @@ window.SpeechRecognition=class {
   assert.equal(p.url(), base + "/?keep=1#mac");
   async function unlock() {
     await p.goto(base + "/?token=test-only");
-    await p.waitForSelector("#owner[title='Lock designer']");
+    await p.waitForSelector("#owner[aria-label='Lock designer']");
     await p.waitForSelector("#status.online");
     assert.equal(p.url(), base + "/");
   }
@@ -335,6 +338,7 @@ window.SpeechRecognition=class {
   );
   assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
+  assert.equal(await p.textContent("#kind"), "Flight\nstick");
   assert.ok(
     await p.evaluate(() => device.activeSession === window.sessionBefore),
   );
@@ -347,6 +351,7 @@ window.SpeechRecognition=class {
   await p.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
+  assert.equal(await p.textContent("#kind"), "Racing\nwheel");
   await point(0.182, -0.55, 1);
   await point(0.182, -0.55, 0);
   await p.waitForFunction(
@@ -359,7 +364,7 @@ window.SpeechRecognition=class {
   await p.evaluate(() => localStorage.removeItem("rig-pose"));
   await p.reload();
   await p.waitForSelector("#status.online");
-  assert.equal(await p.textContent("#owner"), "Access");
+  assert.equal(await p.getAttribute("#owner", "aria-label"), "Access");
   assert.match(await p.textContent("#progress"), /SYSTEM ONLINE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
@@ -397,7 +402,10 @@ window.SpeechRecognition=class {
   );
   assert.ok(Math.abs(savedAgain.position[0] - 0.17) < 0.005);
   await p.evaluate(() => device.activeSession.end());
+  await p.locator('[aria-label="Settings"]').click();
+  assert.ok(await p.locator("#monitor").isHidden());
   await p.click("#help");
+  assert.ok(await p.locator("#monitor").isVisible());
   await p.click("#forget");
   await p.waitForFunction(
     () => document.querySelector("#forget").textContent === "Placement reset",
@@ -407,6 +415,7 @@ window.SpeechRecognition=class {
     null,
   );
   await p.click("#dialog [aria-label=Close]");
+  await p.locator('[aria-label="Controllers"]').click();
   const peer = await b.newPage();
   await peer.goto(base);
   await peer.waitForSelector("#status.online");
