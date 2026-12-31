@@ -145,9 +145,9 @@ device.installRuntime({forceInstall:true})
     );
     await p.waitForTimeout(330);
   }
-  await point(0.35, -0.065, 1);
-  await point(0.28, -0.065, 1);
-  await point(0.28, -0.065, 0);
+  await point(0.35, -0.242, 1);
+  await point(0.28, -0.242, 1);
+  await point(0.28, -0.242, 0);
   await point(0.23, -0.175, 1);
   await point(0.23, -0.175, 0);
   await point(0.347, -0.315, 1);
@@ -227,9 +227,33 @@ device.installRuntime({forceInstall:true})
     await p.evaluate(async () => await (await fetch("/api/placement")).json()),
     null,
   );
+  await p.click("#dialog [aria-label=Close]");
+  // Intercept the Mac page locally so the test never contacts a LAN host.
+  await p.route("https://**/mac/", (route) =>
+    route.fulfill({ body: "Mac page" }),
+  );
+  await p.fill("#brief", "Keep this draft");
+  assert.equal(await p.inputValue("#brief"), "Keep this draft");
+  await p.evaluate(() => document.querySelector("#enter").click());
+  await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
+  await p.waitForTimeout(700);
+  async function tapPanel(x, y) {
+    const px = 0.35 + (0.847 * (x - 160) - 0.042 * (y - 160)) / 1000;
+    const py = -0.065 - (0.997 * (y - 160)) / 1000;
+    await point(px, py, 1);
+    await point(px, py, 0);
+  }
+  await tapPanel(88, 32);
+  await tapPanel(40, 445); // z
+  await tapPanel(160, 263); // incomplete
+  await tapPanel(175, 343); // 6
+  await tapPanel(220, 411); // j
+  assert.equal(await p.inputValue("#brief"), "Keep this draft");
+  await tapPanel(160, 263);
+  await p.waitForURL("https://192.168.178.27:8443/mac/");
   assert.deepEqual(errors, []);
   console.log(
-    "Passed designer unlock, MR keyboard, submission, preview, XR placement, model swap, session continuity, reload and reset.",
+    "Passed MR Mac code entry, panel drag, designer unlock, MR keyboard, submission, preview, XR placement, model swap, session continuity, reload and reset.",
   );
 } finally {
   server.kill();

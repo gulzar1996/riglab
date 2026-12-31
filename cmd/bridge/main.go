@@ -58,7 +58,7 @@ type hub struct {
 	mu      sync.Mutex
 	active  bool
 	clients map[chan []byte]bool
-	pair    *request
+	quest   *websocket.Conn
 	report  func(string)
 }
 

@@ -1,3 +1,8 @@
+import { macLink } from "./mac-code.ts";
+
+export const handleY = (keyboard: boolean) => (keyboard ? 520 : 338);
+export const panelHeight = 540;
+
 export type PanelState = {
   status: string;
   detail: string;
@@ -7,15 +12,17 @@ export type PanelState = {
   history: string[];
   keyboard: boolean;
   shift: boolean;
+  canConnect: boolean;
+  macCode?: string;
 };
-export function keys(shift: boolean) {
+export function keys(shift: boolean, mac = false) {
   const rows = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm,."].map(
     (row) => Array.from(shift ? row.toUpperCase() : row),
   );
-  rows.push(["Shift", "Space", "⌫", "Done"]);
+  rows.push(mac ? ["Clear", "⌫", "Cancel"] : ["Shift", "Space", "⌫", "Done"]);
   return rows.flatMap((row, i) =>
     row.map((key, j) => {
-      const w = i === 4 ? 76 : 30;
+      const w = i === 4 ? 304 / row.length : 30;
       return { key, x: 160 + (j - row.length / 2) * w, y: 326 + i * 34, w };
     }),
   );
@@ -81,7 +88,7 @@ export function paint(
 ) {
   const t = time * 0.00068;
   c.setTransform(2, 0, 0, 2, 0, 0);
-  c.clearRect(0, 0, 320, 500);
+  c.clearRect(0, 0, 320, panelHeight);
   c.save();
   const size = 1 - 0.65 * fold;
   c.translate(160, 160);
@@ -133,31 +140,68 @@ export function paint(
     c.fillStyle = color;
     c.fillText(text, x, y, 270);
   };
-  for (let i = 0; i < 3; i++) box(c, 26 + i * 10, 29, 5, 5, 3, "#ffffffbb");
-  label(s.owner ? "Lock" : "Unlock", 218, 37, 14, "white", true);
+  const code = s.macCode;
+  const mac = code !== undefined;
+  if (xr && s.canConnect) {
+    box(c, 18, 14, 140, 36, 18, "#fffffff2");
+    label(mac ? "Cancel" : "Connect Mac", 88, 37, 14, "#161721", true);
+  } else
+    for (let i = 0; i < 3; i++) box(c, 26 + i * 10, 29, 5, 5, 3, "#ffffffbb");
+  if (!mac) label(s.owner ? "Lock" : "Unlock", 218, 37, 14, "white", true);
   box(c, 277, 31, 15, 2, 1, "white");
   c.shadowColor = "#121422";
   c.shadowBlur = 6;
-  label("riglab ~ designer", 26, 76, 15);
-  s.history.forEach((v, i) => label("✓ " + v, 26, 103 + i * 21, 14));
-  const baseline = 103 + s.history.length * 21;
-  label("> " + s.status, 26, baseline, 15);
-  label(s.detail, 26, baseline + 24, 14);
-  c.shadowBlur = 0;
-  box(c, 19, 241, 282, 60, 11, "#fffffff2");
-  box(c, 232, 248, 62, 46, 8, s.busy ? "#ccc" : "#161721");
-  label(s.busy ? "…" : "Run ↵", 263, 276, 15, "white", true);
-  if (xr) {
-    const lines = s.prompt.match(/.{1,21}/gu)?.slice(-2) ?? [
-      "Describe a change…",
-    ];
-    lines.forEach((v, i) =>
-      label(v, 27, lines.length === 1 ? 276 : 265 + i * 18, 15, "#242637"),
+  if (mac) {
+    c.shadowBlur = 0;
+    const link = macLink(code);
+    box(c, 18, 62, 284, 239, 15, "#101320ed");
+    label("Mac code", 32, 93, 18);
+    label("From the Riglab menu on Mac", 32, 118);
+    box(c, 32, 132, 256, 46, 8, "#fff");
+    label(code || "3–5 characters", 160, 162, 18, "#161721", true);
+    label(
+      link
+        ? "Check the address before opening"
+        : code.length >= 3
+          ? "Check the code"
+          : "Letters and numbers only",
+      160,
+      201,
+      13,
+      "white",
+      true,
     );
+    if (link) label(link, 160, 224, 13, "white", true);
+    box(c, 32, 240, 256, 46, 9, link ? "#fff" : "#9597a2");
+    label("Connect ↗", 160, 269, 16, "#161721", true);
+    c.shadowBlur = 0;
+  } else {
+    label("riglab ~ designer", 26, 76, 15);
+    s.history.forEach((v, i) => label("✓ " + v, 26, 103 + i * 21, 14));
+    const baseline = 103 + s.history.length * 21;
+    label("> " + s.status, 26, baseline, 15);
+    label(s.detail, 26, baseline + 24, 14);
+    c.shadowBlur = 0;
+    box(c, 19, 241, 282, 60, 11, "#fffffff2");
+    box(c, 232, 248, 62, 46, 8, s.busy ? "#ccc" : "#161721");
+    label(s.busy ? "…" : "Run ↵", 263, 276, 15, "white", true);
+    if (xr) {
+      const lines = s.prompt.match(/.{1,21}/gu)?.slice(-2) ?? [
+        "Describe a change…",
+      ];
+      lines.forEach((v, i) =>
+        label(v, 27, lines.length === 1 ? 276 : 265 + i * 18, 15, "#242637"),
+      );
+    }
+  }
+  if (xr) {
+    const y = handleY(s.keyboard);
+    box(c, 86, y - 10, 148, 21, 11, "#16172155");
+    box(c, 88, y - 9, 144, 18, 9, "#ccc");
   }
   if (xr && s.keyboard) {
     box(c, 3, 320, 314, 178, 14, "#161724f5");
-    for (const { key, x, y, w } of keys(s.shift)) {
+    for (const { key, x, y, w } of keys(s.shift, mac)) {
       box(c, x + 1, y + 1, w - 2, 31, 5, "#fff");
       label(key, x + w / 2, y + 22, 16, "#111", true);
     }

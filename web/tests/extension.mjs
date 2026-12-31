@@ -56,10 +56,10 @@ try {
     },
     managed ? ["-managed", "127.0.0.1/32"] : [],
   );
-  let pending;
+  let connected = false;
   if (managed)
     createInterface({ input: bridge.stdout }).on("line", (line) => {
-      if (line.startsWith("pending ")) pending = line.slice(8);
+      if (line === "connected") connected = true;
     });
 
   cpSync("../extension", ext, { recursive: true });
@@ -111,7 +111,7 @@ device.installRuntime({forceInstall:true})
 window.WebSocket=class extends WebSocket {constructor(url,...args){
 super(!${managed} && url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
 
-if(url.endsWith('/input'))this.addEventListener("message",e=>window.pair=e.data)
+
 }
 send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
 `,
@@ -132,12 +132,8 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
     () => window.device.activeSession?.inputSources.length,
   );
   if (managed) {
-    await q.waitForFunction(() => window.pair?.startsWith("pending "));
-    assert.match(pending, /^\d{6}$/);
-    assert.equal(await q.evaluate(() => window.pair), "pending " + pending);
-    assert.equal(await q.evaluate(() => !!window.sent), false);
-    bridge.stdin.write("approve " + pending + "\n");
-    await q.waitForFunction(() => window.pair === "approved");
+    await q.waitForFunction(() => window.sent);
+    assert.ok(connected);
   }
   await q.waitForTimeout(500);
   await q.evaluate(() => {

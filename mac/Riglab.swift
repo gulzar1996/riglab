@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import SystemConfiguration
 
@@ -105,7 +104,6 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
   @Published var link = ""
   @Published var addressCode = ""
   @Published var quest = "Waiting"
-  @Published var code = ""
   @Published var chrome = false
   @Published var problem = ""
   @Published var stopped = false
@@ -129,7 +127,6 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
     old?.stop()
     link = ""
     addressCode = ""
-    code = ""
     chrome = false
     quest = "Waiting"
     address = nil
@@ -217,10 +214,8 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
     case "extension": chrome = true
     case "no-extension": chrome = false
     case "connected":
-      code = ""
       quest = "Connected"
     case "waiting":
-      code = ""
       quest = "Waiting"
     case "exit":
       let previous = address
@@ -229,25 +224,13 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
       if problem.isEmpty {
         problem = "Wi-Fi service stopped. Check local network access and restart."
       }
-    default:
-      if line.hasPrefix("pending ") {
-        code = String(line.dropFirst(8))
-        quest = "Approve input"
-      }
+    default: break
     }
   }
 }
 
-func qr(_ link: String) -> NSImage {
-  let filter = CIFilter.qrCodeGenerator()
-  filter.message = Data(link.utf8)
-  let output = filter.outputImage!.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-  return NSImage(cgImage: CIContext().createCGImage(output, from: output.extent)!, size: .zero)
-}
-
 struct Panel: View {
   @ObservedObject var s: Service
-  @State var help = false
   func copy(_ value: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(value, forType: .string)
@@ -278,36 +261,29 @@ struct Panel: View {
       row("Chrome extension", s.chrome ? "Online" : "Offline", s.chrome)
       Divider()
       if !s.problem.isEmpty { Text(s.problem).foregroundStyle(.orange) }
-      if !s.code.isEmpty {
-        Text("Match this code on Quest").bold()
-        HStack {
-          Text(s.code).font(.title.monospacedDigit())
-          Spacer()
-          Button("Reject") { s.bridge?.send("reject " + s.code) }
-          Button("Approve") { s.bridge?.send("approve " + s.code) }.buttonStyle(.borderedProminent)
-        }
-      } else if s.quest == "Connected" {
+      if s.quest == "Connected" {
         Button("Disconnect Quest") { s.bridge?.send("disconnect") }
       } else if !s.link.isEmpty {
         VStack(spacing: 8) {
-          if !help {
-            Image(nsImage: qr(s.link)).interpolation(.none).resizable().frame(
-              width: 162, height: 162
-            )
-            .padding(22).background(.white, in: RoundedRectangle(cornerRadius: 12))
-          }
-          Text("Mac code for Riglab on Quest").font(.caption).foregroundStyle(.secondary)
-          Text(s.addressCode).font(.system(.largeTitle, design: .monospaced)).bold()
+          Text("Mac code").font(.headline).foregroundStyle(.secondary)
+          Text(s.addressCode)
+            .font(.system(size: 76, weight: .bold, design: .monospaced))
+            .tracking(4)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .textSelection(.enabled)
-          DisclosureGroup("Full HTTPS link") {
-            HStack {
-              Text(s.link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-              Button {
-                copy(s.link)
-              } label: {
-                Image(systemName: "doc.on.doc")
-              }.help("Copy link")
-            }
+          HStack(spacing: 6) {
+            Text(s.link)
+              .font(.system(.caption, design: .monospaced))
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              .minimumScaleFactor(0.85)
+              .textSelection(.enabled)
+            Button {
+              copy(s.link)
+            } label: {
+              Image(systemName: "doc.on.doc")
+            }.buttonStyle(.borderless).help("Copy link")
           }
           Text("Use the same Wi-Fi. Verify the full link if a certificate warning appears.")
             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -321,7 +297,7 @@ struct Panel: View {
         Link("Open Game Tester", destination: URL(string: "http://localhost:8080/tester.html")!)
       }.disabled(!s.online)
       Divider()
-      DisclosureGroup("Install Chrome Extension", isExpanded: $help) {
+      DisclosureGroup("Install Chrome Extension") {
         VStack(alignment: .leading, spacing: 8) {
           Text("1. Open chrome://extensions in Chrome. Enable Developer mode.")
           Button("Copy extensions address") { copy("chrome://extensions") }
@@ -347,7 +323,7 @@ struct Panel: View {
   @NSApplicationDelegateAdaptor(Service.self) var service
   var body: some Scene {
     MenuBarExtra(
-      "Riglab", systemImage: service.code.isEmpty ? "steeringwheel" : "exclamationmark.circle.fill"
+      "Riglab", systemImage: "steeringwheel"
     ) {
       Panel(s: service)
     }.menuBarExtraStyle(.window)

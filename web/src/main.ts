@@ -1,4 +1,4 @@
-import { macLink } from "./mac-code.ts";
+import { macLink, isMacPage } from "./mac-code.ts";
 import { Sender, quest, monitor, empty, samplePad } from "./pad.ts";
 import { World, ReferenceSpaceType, SessionMode } from "@iwsdk/core";
 import * as T from "three";
@@ -22,14 +22,23 @@ async function start() {
   document.body.classList.toggle("quest", quest);
   const form = el("mac-connect") as HTMLFormElement;
   const code = el("mac-code") as HTMLInputElement;
+  const page = new URL(location.href);
+  const target = el("mac-target");
+  if (isMacPage(page))
+    target.textContent = "Mac page open. Enter MR to connect.";
   code.oninput = () => {
     code.setCustomValidity("");
-    el("mac-target").textContent = macLink(code.value) ?? "";
+    const link = macLink(code.value);
+    target.textContent =
+      link && isMacPage(page, link)
+        ? "This Mac · Connect to enter MR"
+        : (link ?? "");
   };
   form.onsubmit = (event) => {
     event.preventDefault();
     const link = macLink(code.value);
-    if (link) location.assign(link);
+    if (link && isMacPage(page, link)) el("enter").click();
+    else if (link) location.assign(link);
     else {
       code.setCustomValidity("Check the Mac code in the Riglab menu.");
       code.reportValidity();
@@ -101,7 +110,14 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
-  const designer = new Designer(scene);
+  const designer = new Designer(scene, (link) => {
+    if (!isMacPage(page, link)) {
+      location.assign(link);
+      return;
+    }
+    sender.stop();
+    sender.connect();
+  });
   const xr = new Controls(root, handle, xrRotate);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
@@ -233,9 +249,10 @@ async function start() {
     refreshNotice();
   }
   function refreshNotice() {
-    const label = inputNotice.startsWith("Mac · ")
-      ? inputNotice
-      : message || inputNotice;
+    designer.setCanConnectMac(
+      inputNotice === "Mac offline" || inputNotice === "Input off",
+    );
+    const label = message || inputNotice;
     notice.visible = !desktop() && !!label;
     if (!label) return;
     notice.material.map?.dispose();

@@ -4,12 +4,10 @@ import (
 	"bufio"
 	"byo-rig/internal/lantls"
 	"byo-rig/internal/viewer"
-	"crypto/rand"
 	"crypto/tls"
 	"fmt"
 	"github.com/coder/websocket"
 	"log"
-	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,36 +15,19 @@ import (
 	"time"
 )
 
-type request struct {
-	code    string
-	conn    *websocket.Conn
-	approve chan struct{}
-	allowed bool
-}
-
-// Only the owning app can make decisions, via the inherited pipe.
-func (h *hub) decide(line string) {
+func (h *hub) disconnect() {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	p := h.pair
-	if p == nil {
-		return
-	}
-	switch line {
-	case "approve " + p.code:
-		if !p.allowed {
-			p.allowed = true
-			close(p.approve)
-		}
-	case "reject " + p.code, "disconnect":
-		go p.conn.Close(websocket.StatusPolicyViolation, "Disconnected")
+	c := h.quest
+	h.mu.Unlock()
+	if c != nil {
+		go c.Close(websocket.StatusPolicyViolation, "Disconnected")
 	}
 }
 
-func (h *hub) paired(host string, network *net.IPNet, wait time.Duration) http.HandlerFunc {
+func (h *hub) managedInput(host, headset string, network *net.IPNet) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		peer, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if r.Host != host || r.Header.Get("Origin") != "https://"+host || !network.Contains(net.ParseIP(peer)) {
+		if peer != headset || !network.Contains(net.ParseIP(peer)) || r.Host != host || r.Header.Get("Origin") != "https://"+host {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
@@ -55,48 +36,26 @@ func (h *hub) paired(host string, network *net.IPNet, wait time.Duration) http.H
 			return
 		}
 		defer c.CloseNow()
-		n, e := rand.Int(rand.Reader, big.NewInt(1000000))
-		if e != nil {
-			return
-		}
-		p := &request{fmt.Sprintf("%06d", n), c, make(chan struct{}), false}
 		h.mu.Lock()
-		if h.pair != nil {
+		if h.quest != nil {
 			h.mu.Unlock()
 			c.Close(websocket.StatusPolicyViolation, "Busy")
 			return
 		}
-		h.pair = p
-		h.report("pending " + p.code)
+		h.quest = c
 		h.mu.Unlock()
-		defer func() { h.send([]byte("null")); h.mu.Lock(); h.pair = nil; h.report("waiting"); h.mu.Unlock() }()
-		if c.Write(r.Context(), websocket.MessageText, []byte("pending "+p.code)) != nil {
-			return
-		}
-		// Read while waiting so closing the headset immediately clears the prompt.
-		first := make(chan []byte, 1)
-		c.SetReadLimit(16384)
-		go func() { _, data, _ := c.Read(r.Context()); first <- data }()
-		select {
-		case <-first:
-			return
-		case <-time.After(wait):
-			c.Close(websocket.StatusPolicyViolation, "Expired")
-			return
-		case <-p.approve:
-		}
+		defer func() {
+			h.send([]byte("null"))
+			h.mu.Lock()
+			h.quest = nil
+			h.report("waiting")
+			h.mu.Unlock()
+		}()
+		// Already-open Quest tabs wait for this legacy ready signal before sending.
 		if c.Write(r.Context(), websocket.MessageText, []byte("approved")) != nil {
 			return
 		}
 		h.report("connected")
-		select {
-		case data := <-first:
-			if !h.forward(data) {
-				return
-			}
-		case <-time.After(2 * time.Second):
-			return
-		}
 		h.relay(r, c)
 	}
 }
@@ -124,7 +83,7 @@ func managed(cidr string) {
 	}
 	proxy := viewer.Handler(host, &url.URL{Scheme: "http", Host: "127.0.0.1:" + env("RIG_LOCAL_PORT", "8080")})
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /input", h.paired(host, network, time.Minute))
+	mux.HandleFunc("GET /input", h.managedInput(host, env("RIG_HEADSET_IP", "192.168.178.252"), network))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/mac/", http.StatusTemporaryRedirect)
 	})
@@ -139,6 +98,8 @@ func managed(cidr string) {
 	fmt.Println("ready")
 	scan := bufio.NewScanner(os.Stdin)
 	for scan.Scan() {
-		h.decide(scan.Text())
+		if scan.Text() == "disconnect" {
+			h.disconnect()
+		}
 	}
 }

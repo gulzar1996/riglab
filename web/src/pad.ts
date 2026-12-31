@@ -1,3 +1,4 @@
+import { isMacPage } from "./mac-code.ts";
 import type { Rig } from "./model.ts";
 export const quest = /OculusBrowser|\bQuest\b/i.test(navigator.userAgent);
 export const empty = () => Array<number>(17).fill(0);
@@ -33,9 +34,7 @@ export function samplePad(
 }
 export class Sender {
   socket?: WebSocket;
-  private approved = false;
-  private managed =
-    location.pathname === "/mac/" && location.protocol === "https:";
+  private managed = isMacPage(new URL(location.href));
   constructor(private notice: (s: string) => void) {}
   retry = 0;
   next = 0;
@@ -46,24 +45,10 @@ export class Sender {
       : import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
     const ws = (this.socket = new WebSocket(url));
     ws.onopen = () => {
-      if (this.socket === ws && !this.managed) {
-        this.approved = true;
-        this.notice("");
-      }
+      if (this.socket === ws) this.notice("");
     };
-    if (this.managed)
-      ws.onmessage = ({ data }) => {
-        if (this.socket !== ws) return;
-        if (/^pending [0-9]{6}$/.test(data))
-          this.notice("Mac · " + data.slice(8));
-        if (data === "approved") {
-          this.approved = true;
-          this.notice("");
-        }
-      };
     ws.onclose = (event) => {
       if (this.socket !== ws) return;
-      this.approved = false;
       if (this.managed && event.code === 1008) {
         this.notice("Input off");
         return;
@@ -74,7 +59,6 @@ export class Sender {
     };
   }
   stop() {
-    this.approved = false;
     clearTimeout(this.retry);
     this.socket?.close();
     this.socket = undefined;
@@ -83,7 +67,6 @@ export class Sender {
     const now = performance.now(),
       ws = this.socket;
     if (
-      !this.approved ||
       ws?.readyState !== WebSocket.OPEN ||
       ws.bufferedAmount > 4096 ||
       now < this.next

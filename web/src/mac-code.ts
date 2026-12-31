@@ -17,3 +17,11 @@ export function macLink(input: string): string | undefined {
         : "10." + (block - 17);
   return `https://${prefix}.${(index >>> 8) & 255}.${index & 255}:8443/mac/`;
 }
+
+export function isMacPage(page: URL, link?: string) {
+  return (
+    page.protocol === "https:" &&
+    page.pathname === "/mac/" &&
+    (!link || new URL(link).origin === page.origin)
+  );
+}
