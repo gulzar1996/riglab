@@ -12,6 +12,17 @@
     width: 100%;
     border-radius: 16px;
   }
+  kbd {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid #777b86;
+    border-radius: 5px;
+    font-weight: bold;
+  }
+  kbd.active {
+    background: #ffa07a;
+    color: #181a20;
+  }
   pre {
     white-space: pre-wrap;
     color: #ffa07a;
@@ -22,10 +33,38 @@
   Riglab Gamepad connects automatically. Steer with the wheel, accelerate with
   RT and brake with LT.
 </p>
+<p>
+  With <strong>WASD override</strong> on, click the road to focus this tab.
+  <kbd>A</kbd> and <kbd>D</kbd> steer, <kbd>W</kbd> accelerates and
+  <kbd>S</kbd> brakes.
+</p>
 <canvas width="720" height="360"></canvas>
 <pre></pre>
 <script>
   const ctx = document.querySelector("canvas").getContext("2d");
+  const keys = new Map(
+    Array.from(document.querySelectorAll("kbd"), (key) => [
+      "Key" + key.textContent,
+      key,
+    ]),
+  );
+  const held = new Set();
+  window.addEventListener("keydown", (event) => {
+    if (!keys.has(event.code) || event.ctrlKey || event.metaKey || event.altKey)
+      return;
+    held.add(event.code);
+    keys.get(event.code).classList.add("active");
+  });
+  window.addEventListener("keyup", (event) => {
+    held.delete(event.code);
+    keys.get(event.code)?.classList.remove("active");
+  });
+  function clearKeys() {
+    held.clear();
+    for (const key of keys.values()) key.classList.remove("active");
+  }
+  window.addEventListener("blur", clearKeys);
+  document.addEventListener("visibilitychange", clearKeys);
   let x = 360,
     v = 0,
     z = 0,
@@ -36,12 +75,15 @@
     );
     const dt = Math.min(0.05, (t - last) / 1000);
     last = t;
-    const gas = p?.buttons[7].value || 0,
-      brake = p?.buttons[6].value || 0,
-      turn = p?.axes[0] || 0;
-    v = p
-      ? Math.max(0, Math.min(180, v + (gas * 60 - brake * 110 - v * 0.18) * dt))
-      : 0;
+    const gas = p ? p.buttons[7].value : Number(held.has("KeyW")),
+      brake = p ? p.buttons[6].value : Number(held.has("KeyS")),
+      turn = p
+        ? p.axes[0]
+        : Number(held.has("KeyD")) - Number(held.has("KeyA"));
+    v = Math.max(
+      0,
+      Math.min(180, v + (gas * 60 - brake * 110 - v * 0.18) * dt),
+    );
     x = Math.min(575, Math.max(145, x + turn * dt * 290));
     z = (z + dt * v * 4) % 100;
     ctx.fillStyle = "#426755";
@@ -74,7 +116,9 @@
           .map((b, i) => (b.value ? i + " = " + b.value.toFixed(2) : ""))
           .filter(Boolean)
           .join("  ")
-      : "Waiting for gamepad";
+      : held.size
+        ? "WASD · " + Array.from(held, (code) => code.slice(-1)).join(" ")
+        : "Ready for gamepad or WASD";
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

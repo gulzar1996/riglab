@@ -262,6 +262,25 @@ send(data){
       if (checkbox.checked !== enabled) checkbox.click();
     }, enabled);
   };
+  await game.bringToFront();
+  await override(true);
+  await game.waitForFunction(() =>
+    document.querySelector("pre").textContent.startsWith("WASD"),
+  );
+  assert.deepEqual(await game.locator("kbd.active").allTextContents(), [
+    "A",
+    "W",
+    "S",
+  ]);
+  await override(false);
+  await game.waitForFunction(
+    () =>
+      document
+        .querySelector("pre")
+        .textContent.startsWith("Riglab Virtual Controller") &&
+      !document.querySelector("kbd.active"),
+  );
+  await keyboard.bringToFront();
   await override(true);
   await keyboard.waitForFunction(
     () => held.has("KeyW") && held.has("KeyS") && held.has("KeyA"),
