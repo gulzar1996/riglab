@@ -1,3 +1,4 @@
+import { quest } from "./pad.ts";
 import * as T from "three";
 import { makeBot, type Action } from "./panel-art.ts";
 import {
@@ -71,6 +72,7 @@ export class Designer {
     scene: T.Scene,
     private camera: T.PerspectiveCamera,
   ) {
+    this.bot.root.visible = !quest;
     scene.add(this.bot.root);
     this.layout();
     const canvas = $("view").querySelector("canvas")!;
@@ -465,6 +467,7 @@ export class Designer {
     );
   }
   draw(ms: number) {
+    if (!this.xr && quest) return;
     if (!this.xr) this.layout();
     const s = this.snapshot;
     const seconds = Math.max(
@@ -540,7 +543,7 @@ export class Designer {
     this.down.clear();
     this.captured.clear();
     this.bot.cursor.visible = false;
-    this.bot.root.visible = !active;
+    this.bot.root.visible = !active && !quest;
   }
   private key(x: number): Action | undefined {
     if (!this.prompt) return "build";
@@ -548,7 +551,7 @@ export class Designer {
     return x < 0 ? "confirm" : "discard";
   }
   private hit(ray: T.Ray) {
-    if (this.flight) return;
+    if (!this.bot.root.visible || this.flight) return;
     this.bot.root.updateWorldMatrix(true, true);
     const rc = new T.Raycaster(ray.origin, ray.direction);
     const h = rc.intersectObject(this.bot.body)[0];

@@ -23,10 +23,6 @@ type Snapshot = {
   startedAt?: number;
 };
 
-function showPage() {
-  document.body.classList.remove("starting");
-}
-
 async function requestMicrophone() {
   if (!navigator.mediaDevices?.getUserMedia) return;
   try {
@@ -46,41 +42,10 @@ async function start() {
     page.searchParams.delete("token");
     history.replaceState(history.state, "", page);
   }
-  const target = el("mac-target");
-  const check = el("mac-check") as HTMLAnchorElement;
-  let macHost = isMacPage(page) ? page.host : undefined;
-  if (macHost) target.textContent = "Mac page open. Enter MR to connect.";
-  code.oninput = () => {
-    code.setCustomValidity("");
-    const link = macLink(code.value);
-    target.textContent = link ? new URL(link).host : "";
-    check.hidden = !link;
-    if (link) check.href = new URL("/health", link).href;
-  };
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    const link = macLink(code.value);
-    if (!link) {
-      code.setCustomValidity("Check the Mac code in the Riglab menu.");
-      code.reportValidity();
-      return;
-    }
-    // Keep the design, placement and XR session on the page the user opened.
-    macHost = new URL(link).host;
-    el("enter").click();
-  };
-  const autoEnter = quest && isMacPage(page) && location.hash !== "#mac";
-  if (!autoEnter) showPage();
   const supported = await navigator.xr
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
-  if (!supported) showPage();
-  // World.create can offer a session immediately on the Mac link.
   let micChecked = false;
-  if (autoEnter && supported) {
-    await requestMicrophone();
-    micChecked = true;
-  }
   let inputNotice = "Mac offline";
   const sender = new Sender((label) => {
       inputNotice = label;
@@ -93,7 +58,7 @@ async function start() {
     xr: {
       sessionMode: SessionMode.ImmersiveAR,
       referenceSpace: ReferenceSpaceType.LocalFloor,
-      offer: autoEnter && supported ? "once" : "none",
+      offer: "none",
       features: { handTracking: true, anchors: true },
     },
     features: { spatialUI: false },
@@ -207,8 +172,8 @@ async function start() {
   reset();
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
-    showPage();
-    sender.stop();
+    resetEntry();
+    el("entry").hidden = false;
     inputNotice = "Mac offline";
     buttons = empty();
     designer.session(false);
@@ -221,7 +186,7 @@ async function start() {
   el("quest-owner").onclick = () => el("owner").click();
   function entered() {
     updateEntrance();
-    sender.connect((enabled) => sensitivity.setWASD(enabled), macHost);
+    el("entry").hidden = true;
     drag = undefined;
     designer.session(true);
     sensitivity.mesh.visible = true;
@@ -231,7 +196,7 @@ async function start() {
     angle = tilt = 0;
   }
   renderer.xr.addEventListener("sessionstart", entered);
-  if (!desktop()) entered();
+
   world.onXRFrame((frame, dt) => {
     const space = renderer.xr.getReferenceSpace();
     if (!space) designer.cancel();
@@ -298,7 +263,7 @@ async function start() {
     updateTitle(
       labels[s.model.type],
       s.model.type === "arcade" || s.model.type === "handlebar",
-      desktop() && !quest,
+      desktop(),
     );
     el("metric").textContent =
       s.model.type === "arcade"
@@ -392,15 +357,16 @@ async function start() {
       pressed[c.button] = Math.max(pressed[c.button], c.value);
     rig.press(pressed);
     if (!desktop()) {
-      sender.send(
-        rig,
-        applied,
-        angle,
-        tilt,
-        buttons,
-        sensitivity.value,
-        sensitivity.wasd,
-      );
+      if (sender.ready)
+        sender.send(
+          rig,
+          applied,
+          angle,
+          tilt,
+          buttons,
+          sensitivity.value,
+          sensitivity.wasd,
+        );
     } else live.draw(applied);
     if (desktop()) {
       const value = Math.round(-angle) + "°";
@@ -545,38 +511,121 @@ async function start() {
     el("support").textContent =
       "Open this site in Meta Quest Browser over HTTPS or localhost to enter mixed reality.";
   const enter = el("enter") as HTMLButtonElement;
+  const entryStatus = el("entry-status");
+  const pair = el("pair") as HTMLDialogElement;
+  const pairStatus = el("pair-status");
+  const submit = form.querySelector("button")!;
+  const target = el("mac-target");
+  const check = el("mac-check") as HTMLAnchorElement;
+  const storageKey = "rig-mac-code";
+  let saved = "";
+  if (quest)
+    try {
+      saved = localStorage.getItem(storageKey) || "";
+    } catch {}
+  function previewCode() {
+    code.setCustomValidity("");
+    const link = macLink(code.value);
+    target.textContent = link ? new URL(link).host : "";
+    check.hidden = !link;
+    if (link) check.href = new URL("/health", link).href;
+    pairStatus.textContent = "";
+  }
+  code.oninput = previewCode;
+  function resetEntry(message = "") {
+    sender.streaming = false;
+    sender.stop();
+    enter.disabled = false;
+    entryStatus.textContent = message;
+  }
+  let attempt = 0;
+  pair.onclose = () => {
+    if (pair.returnValue === "connected") return;
+    attempt++;
+    submit.disabled = code.disabled = false;
+    resetEntry();
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    if (!pair.open || submit.disabled) return;
+    const value = code.value.trim().toLowerCase();
+    if (!macLink(value)) {
+      code.setCustomValidity("Check the Mac code in the Riglab menu.");
+      code.reportValidity();
+      return;
+    }
+    void connectMac(value);
+  };
   enter.onclick = async () => {
     if (!supported || !rig) {
       dialog.showModal();
       return;
     }
+    enter.disabled = true;
     if (!micChecked) {
-      enter.disabled = true;
+      entryStatus.textContent = "Checking microphone…";
       await requestMicrophone();
       micChecked = true;
-      enter.disabled = false;
-      // A slow permission prompt can outlast the gesture required by WebXR.
-      if (quest && navigator.userActivation?.isActive === false) {
-        target.textContent = "Select Enter MR to continue.";
-        return;
-      }
     }
-    launch(false);
+    if (quest && !sender.ready) await connectMac();
+    else launch();
   };
-  function launch(automatic: boolean) {
+  async function connectMac(value?: string) {
+    const id = ++attempt;
+    const link = macLink(value ?? saved);
+    const host = link
+      ? new URL(link).host
+      : isMacPage(page)
+        ? page.host
+        : undefined;
+    submit.disabled = code.disabled = true;
+    (value ? pairStatus : entryStatus).textContent = "Connecting to Mac…";
+    const connected = await sender
+      .connect((enabled) => sensitivity.setWASD(enabled), host)
+      .catch(() => false);
+    if (id !== attempt || (value && !pair.open)) return;
+    submit.disabled = code.disabled = false;
+    entryStatus.textContent = "";
+    if (!connected || !sender.ready) {
+      sender.stop();
+      if (!pair.open) {
+        code.value = link ? saved : "";
+        previewCode();
+        pair.returnValue = "";
+        pair.showModal();
+      }
+      pairStatus.textContent =
+        "Couldn’t connect. Check the Mac code and try again.";
+      code.focus();
+      code.select();
+      return;
+    }
+    if (value) {
+      saved = value;
+      try {
+        localStorage.setItem(storageKey, value);
+      } catch {}
+      pair.close("connected");
+    }
+    launch();
+  }
+  function launch() {
+    if (quest && navigator.userActivation?.isActive === false) {
+      enter.disabled = false;
+      entryStatus.textContent = "Select Open in VR again to continue.";
+      return;
+    }
+    sender.streaming = quest;
+    entryStatus.textContent = "Opening VR…";
     world.launchXR();
     const watch = setInterval(() => {
-      if (!world.sessionRequestPending) {
-        clearInterval(watch);
-        if (!world.session) {
-          showPage();
-          if (automatic) return;
-          el("support").textContent =
-            "Could not start MR. Check browser permissions and try again.";
-          dialog.showModal();
-        }
-      }
-    }, 500);
+      if (world.sessionRequestPending) return;
+      clearInterval(watch);
+      if (!world.session && enter.disabled)
+        resetEntry(
+          "Couldn’t open VR. Check browser permissions and try again.",
+        );
+    }, 250);
   }
   const response = await fetch("/api/rig");
   if (!response.ok) throw Error("Failed to load design");
@@ -591,13 +640,13 @@ async function start() {
         animation instanceof CSSAnimation &&
         animation.animationName === "preview-in",
     );
-  if (previewIn) designer.enterAfter(previewIn);
+  if (previewIn && !quest) designer.enterAfter(previewIn);
   updateEntrance();
   connect();
-  if (autoEnter && supported && !world.session) launch(true);
+  enter.disabled = false;
 }
 start().catch((e) => {
-  showPage();
+  el("entry-status").textContent = "Unable to load rig. Reload to try again.";
   console.error(e);
   hint.textContent = "Unable to load rig. Check WebGL and reconnect.";
   el("status").textContent = "Offline";

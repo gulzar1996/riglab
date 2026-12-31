@@ -40,34 +40,61 @@ export class Sender {
   constructor(private notice: (s: string) => void) {}
   retry = 0;
   next = 0;
-  connect(setMode: (enabled: boolean) => void, macHost?: string) {
-    if (!quest) return;
+  private approved = false;
+  streaming = false;
+  get ready() {
+    return this.approved && this.socket?.readyState === WebSocket.OPEN;
+  }
+  connect(
+    setMode: (enabled: boolean) => void,
+    macHost?: string,
+  ): Promise<boolean> {
+    this.stop();
+    if (!quest) return Promise.resolve(false);
     const url = macHost
       ? "wss://" + macHost + "/input"
       : import.meta.env.VITE_BRIDGE_URL || "wss://192.168.178.27:8444/input";
-    const ws = (this.socket = new WebSocket(url));
-    ws.onmessage = ({ data }) => {
-      if (this.socket === ws && (data === "true" || data === "false"))
-        setMode(data === "true");
-    };
-    ws.onopen = () => {
-      if (this.socket === ws) this.notice("");
-    };
-    ws.onclose = (event) => {
-      if (this.socket !== ws) return;
-      if (macHost && event.code === 1008) {
-        this.notice("Input off");
-        return;
-      }
-      this.notice("Mac offline");
-      if (this.socket === ws)
-        this.retry = window.setTimeout(
-          () => this.connect(setMode, macHost),
-          1800,
-        );
-    };
+    return new Promise((resolve) => {
+      const ws = (this.socket = new WebSocket(url));
+      const timeout = window.setTimeout(() => {
+        ws.close();
+        resolve(false);
+      }, 5000);
+      const ready = () => {
+        if (this.socket !== ws || ws.readyState !== WebSocket.OPEN) return;
+        clearTimeout(timeout);
+        this.approved = true;
+        this.notice("");
+        resolve(true);
+      };
+      // The menu app can reject a busy headset after the upgrade.
+      if (!macHost) ws.onopen = ready;
+      ws.onmessage = ({ data }) => {
+        if (this.socket !== ws) return;
+        if (data === "approved") ready();
+        if (this.approved && (data === "true" || data === "false"))
+          setMode(data === "true");
+      };
+      ws.onclose = (event) => {
+        clearTimeout(timeout);
+        resolve(false);
+        if (this.socket !== ws) return;
+        this.approved = false;
+        if (macHost && event.code === 1008) {
+          this.notice("Input off");
+          return;
+        }
+        this.notice("Mac offline");
+        if (this.streaming)
+          this.retry = window.setTimeout(
+            () => this.connect(setMode, macHost),
+            1800,
+          );
+      };
+    });
   }
   stop() {
+    this.approved = false;
     clearTimeout(this.retry);
     this.socket?.close();
     this.socket = undefined;

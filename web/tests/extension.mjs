@@ -126,7 +126,8 @@ navigator.mediaDevices.getUserMedia = async () => ({
 });
 window.WebSocket=class extends WebSocket {constructor(url,...args){
 if(url.endsWith('/input'))window.inputURL=url;
-super(url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
+const reject=${managed} && !url.includes('192.168.178.27:8443') && !url.includes('127.0.0.1:${input}');
+super(url.endsWith('/input')?'wss://127.0.0.1:${input}/'+(reject?'unavailable':'input'):url,...args)
 
 
 }
@@ -145,6 +146,22 @@ send(data){
       () => document.querySelector("#name").textContent !== "Loading…",
     );
     assert.ok(!(await q.evaluate(() => device.activeSession)));
+    assert.ok(await q.locator("#library").isHidden());
+    assert.ok(await q.locator("#pair").isHidden());
+    assert.ok(await q.locator("#intro").isVisible());
+    assert.ok(await q.locator(".poster").isVisible());
+    assert.ok(
+      !(await q.evaluate(
+        () => window.inputURL || window.micReleasedBeforeEntry,
+      )),
+    );
+    await q.getByRole("button", { name: "Open in VR" }).click();
+    await q.waitForSelector("#pair[open]");
+    assert.ok(
+      await q.evaluate(
+        () => window.micReleasedBeforeEntry && !device.activeSession,
+      ),
+    );
     await q.locator("#mac-code").fill("zz");
     await q.locator("#mac-connect button").click();
     assert.ok(await q.locator("#mac-code:invalid").count());
@@ -157,8 +174,7 @@ send(data){
       await q.locator("#mac-check").getAttribute("href"),
       "https://192.168.178.27:8443/health",
     );
-    await q.locator('[aria-label="Settings"]').click();
-    await q.locator("#wasd").check();
+
     await q.locator("#mac-connect button").click();
   } else {
     await q.goto(base);
@@ -179,8 +195,11 @@ send(data){
       await q.evaluate(() => window.inputURL),
       "wss://192.168.178.27:8443/input",
     );
-    assert.ok(await q.locator("#wasd").isChecked());
-    await q.evaluate(() => document.querySelector("#wasd").click());
+    assert.equal(
+      await q.evaluate(() => localStorage.getItem("rig-mac-code")),
+      "z6j",
+    );
+    assert.ok(await q.locator("#pair").isHidden());
   }
   await q.waitForTimeout(500);
   await q.evaluate(() => {
@@ -367,20 +386,46 @@ send(data){
       ),
   );
   if (managed) {
-    // Hold the bundle so the first paint is observable before IWSDK starts.
-    const bundle = "**/assets/*.js";
-    const gate = Promise.withResolvers();
-    await q.route(bundle, async (route) => {
-      await gate.promise;
-      await route.continue();
-    });
-    await q.goto("https://127.0.0.1:" + input + "/mac/", {
-      waitUntil: "commit",
-    });
-    await q.waitForSelector("#enter", { state: "attached" });
-    assert.ok(await q.locator(".poster").isHidden());
-    assert.ok(await q.locator("#enter").isHidden());
-    gate.resolve();
+    await q.bringToFront();
+    await q.reload();
+    await q.evaluate(
+      () =>
+        (navigator.mediaDevices.getUserMedia = async () => {
+          window.denied = true;
+          throw new DOMException("Denied", "NotAllowedError");
+        }),
+    );
+    await q.locator("#enter").click();
+    await q.waitForFunction(() => window.sent);
+    assert.ok(
+      await q.evaluate(
+        () => window.denied && !document.querySelector("#pair").open,
+      ),
+    );
+    assert.equal(
+      await q.evaluate(() => window.inputURL),
+      "wss://192.168.178.27:8443/input",
+    );
+    await q.evaluate(() => device.activeSession.end());
+    await q.evaluate(() => localStorage.setItem("rig-mac-code", "001"));
+    await q.reload();
+    await q.locator("#enter").click();
+    await q.waitForSelector("#pair[open]");
+    assert.equal(await q.locator("#mac-code").inputValue(), "001");
+    await q.locator("#pair [aria-label=Close]").click();
+    await q.waitForSelector("#enter:enabled");
+    assert.ok(!(await q.evaluate(() => device.activeSession)));
+    await q.goto("https://127.0.0.1:" + input + "/mac/");
+    await q.waitForSelector("#enter:enabled");
+    assert.ok(
+      !(await q.evaluate(
+        () =>
+          window.inputURL ||
+          window.micReleasedBeforeEntry ||
+          device.activeSession,
+      )),
+    );
+    await q.locator("#enter").click();
     await q.waitForFunction(() => window.sent);
     assert.ok(await q.evaluate(() => window.micReleasedBeforeEntry));
     assert.equal(

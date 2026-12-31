@@ -189,26 +189,26 @@ h1 span {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.quest) main:not(.ready) {
+  main:not(.ready) {
     opacity: 0;
   }
-  body:not(.quest) main.ready > * {
+  main.ready > * {
     animation: reveal 700ms cubic-bezier(0.22, 0.65, 0.32, 1) backwards;
   }
-  body:not(.quest) main.ready .example::before {
+  main.ready .example::before {
     animation: controller-in 420ms cubic-bezier(0.22, 0.65, 0.32, 1) 240ms
       backwards;
   }
-  body:not(.quest) main.ready .stick::before {
+  main.ready .stick::before {
     animation-delay: 320ms;
   }
-  body:not(.quest) main.ready .arcade::before {
+  main.ready .arcade::before {
     animation-delay: 400ms;
   }
-  body:not(.quest) main.ready > .poster {
+  main.ready > .poster {
     animation-delay: 160ms;
   }
-  body:not(.quest) main.ready > #view {
+  main.ready > #view {
     animation: preview-in 700ms linear 860ms backwards;
   }
 }
@@ -435,10 +435,6 @@ p {
   position: fixed;
   left: -1000px;
 }
-.quest.starting {
-  background: #17191c;
-  visibility: hidden;
-}
 .quest #github,
 .quest #owner {
   display: none;
@@ -453,25 +449,39 @@ p {
 #access [role="alert"] {
   color: #ad3022;
 }
-body:not(.quest) #enter,
-.quest :is(main #intro, main .poster, footer, #monitor, #status) {
+body:not(.quest) #entry,
+.quest :is(footer, #monitor, #library, #run, #confirm, #discard, #page) {
   display: none;
 }
-.quest header {
-  inset: 0;
-  height: 100%;
-  justify-content: center;
-  background: #17191c;
-  color: white;
+#entry {
+  position: fixed;
+  bottom: max(26px, 5dvh);
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
 }
-.quest .actions {
-  position: static;
-  transform: none;
+#entry-status {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 94vw;
+  font-size: 14px;
 }
 .quest #enter {
-  padding: 1em 2em;
+  padding: 0 1.65em;
+  min-height: clamp(48px, 7dvh, 68px);
   background: #fa6028;
+  color: #17191c;
   border-radius: 4em;
+  font-size: clamp(19px, 2.6dvh, 26px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#enter:disabled,
+#mac-connect button:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 #monitor {
   background: #191b20;
@@ -524,53 +534,44 @@ body:not(.quest) #enter,
 body:not(.quest) #quest-owner {
   display: none;
 }
-.quest #quest-owner {
-  position: absolute;
-  top: calc(50% + 50px);
-  left: 50%;
-  transform: translateX(-50%);
-  color: #ccc;
-}
 #mac-connect {
-  display: none;
-}
-.quest #mac-connect {
-  position: absolute;
-  bottom: calc(50% + 80px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 12px;
+  float: none;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  pointer-events: auto;
-  white-space: nowrap;
-  font-size: 18px;
+  gap: 10px;
+  margin-top: 20px;
+  font-size: 16px;
 }
 #mac-code {
-  width: 7ch;
-  padding: 8px;
-  border: 0;
-  border-radius: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+  border: 1px solid #999;
+  border-radius: 8px;
   text-align: center;
-  font: 22px monospace;
+  font: 20px monospace;
 }
 #mac-connect button {
-  background: white;
-  color: #17191c;
+  width: auto;
+  background: #17191c;
+  color: white;
+  font-size: 16px;
   padding: 0 16px;
   border-radius: 24px;
 }
 .mac-details {
-  position: absolute;
-  top: 100%;
-  width: 100%;
-  text-align: center;
-  font: 14px monospace;
-  color: #ccc;
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 14px;
 }
 #mac-check {
-  color: #ffa07a;
-  margin-left: 6px;
+  color: #963610;
+}
+#pair-status {
+  color: #963610;
 }
 #library {
   position: fixed;
@@ -646,9 +647,6 @@ body:not(.quest) #quest-owner {
   flex: 1;
   min-width: 0;
 }
-.quest #library {
-  bottom: 4dvh;
-}
 #sensitivity-control label {
   display: flex;
   align-items: center;
@@ -708,9 +706,6 @@ body:not(.quest) #quest-owner {
     width: min(380px, 94vw, 45dvh);
     bottom: 54px;
   }
-  .quest #library {
-    bottom: 2dvh;
-  }
   #sensitivity-control label {
     gap: 4px;
   }
@@ -734,10 +729,6 @@ body:not(.quest) #quest-owner {
   #sensitivity-control {
     inset: 0 15% 0 0;
     padding: 0 2%;
-  }
-  .quest #library {
-    width: min(300px, 85vw);
-    bottom: 4px;
   }
 }
 @media (max-width: 750px) and (orientation: portrait) {

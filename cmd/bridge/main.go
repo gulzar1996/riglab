@@ -119,8 +119,11 @@ func (h *hub) input(peer string, origins map[string]bool) http.HandlerFunc {
 }
 func (h *hub) relay(r *http.Request, c *websocket.Conn) {
 	c.SetReadLimit(16384)
+	// Quest connects before the browser prompts for immersive session access.
+	timeout := 30 * time.Second
 	for {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		timeout = 2 * time.Second
 		_, data, err := c.Read(ctx)
 		cancel()
 		if err != nil {

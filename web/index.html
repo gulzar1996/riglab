@@ -16,8 +16,7 @@
     <script>
       // Choose the headset layout before any desktop content can paint.
       if (/OculusBrowser|\bQuest\b/i.test(navigator.userAgent)) {
-        document.body.classList.add("quest", "starting");
-        setTimeout(() => document.body.classList.remove("starting"), 15000);
+        document.body.classList.add("quest");
       }
     </script>
     <main>
@@ -76,17 +75,30 @@
           </svg>
         </button>
         <button id="quest-owner">Designer access</button>
-        <button id="enter">
-          <sup>(2)</sup> Enter MR
+      </div>
+      <div id="entry">
+        <button id="enter" disabled>
+          Open in VR
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 19 19 5M6 5h13v13" />
           </svg>
         </button>
+        <span id="entry-status" role="status"></span>
       </div>
+      <span id="status" aria-live="polite">Connecting</span>
+    </header>
+    <dialog id="pair" aria-labelledby="pair-title">
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <h2 id="pair-title">Connect your Mac</h2>
+      <p>
+        On the same Wi-Fi network, open Riglab in your Mac menu bar and enter
+        its 3–5 character code.
+      </p>
       <form id="mac-connect" autocomplete="off">
         <label for="mac-code">Mac code</label>
         <input
           id="mac-code"
+          autofocus
           required
           autocapitalize="none"
           spellcheck="false"
@@ -99,8 +111,8 @@
           >
         </div>
       </form>
-      <span id="status" aria-live="polite">Connecting</span>
-    </header>
+      <p id="pair-status" role="status"></p>
+    </dialog>
     <section id="library" aria-label="Controller library">
       <canvas id="library-canvas" aria-hidden="true"></canvas>
       <div id="library-buttons"></div>
