@@ -17,7 +17,7 @@ const talkHint = [
 const labels: Record<string, string> = {
   idle: "SYSTEM ONLINE",
   queued: "QUEUED",
-  running: "CODEX ACTIVE",
+  running: "AGENT ACTIVE",
   reading: "READING DESIGN",
   editing: "UPDATING RIG",
   working: "WORKING",

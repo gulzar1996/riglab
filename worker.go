@@ -186,11 +186,11 @@ func (s *server) run(t task, prompt string) {
 			t.Error = "generation timed out"
 		}
 		if errors.Is(err, exec.ErrNotFound) {
-			t.Error = "Codex CLI unavailable"
+			t.Error = "Agent CLI unavailable"
 		}
 	} else {
 		t.Status = "completed"
-		log.Printf("task %s: published revision=%d elapsed=%s", t.ID, t.Revision, time.Since(started).Round(time.Millisecond))
+		log.Printf("task %s: [Agent] Published revision=%d elapsed=%s", t.ID, t.Revision, time.Since(started).Round(time.Millisecond))
 	}
 	s.finishLocked(t)
 	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, Waiting: len(s.queue)}
@@ -229,7 +229,7 @@ func codexDiagnostic(message string, args []string) string {
 	if strings.Contains(msg, "unexpected argument") {
 		for _, arg := range args {
 			if strings.HasPrefix(arg, "--") && strings.Contains(msg, "unexpected argument '"+arg+"'") {
-				return "unsupported CLI option " + arg + " (check codex --version)"
+				return "unsupported CLI option " + arg + " (check the Agent CLI version)"
 			}
 		}
 		return "unexpected CLI argument"
@@ -243,7 +243,7 @@ func codexDiagnostic(message string, args []string) string {
 }
 
 // Only fixed activity codes may leave the worker. Commands can contain the brief.
-func (s *server) activity(taskID, kind, command string) {
+func (s *server) activity(taskID, kind, command string, reporter *changeReporter) {
 	code := ""
 	switch kind {
 	case "file_change":
@@ -253,6 +253,10 @@ func (s *server) activity(taskID, kind, command string) {
 		for _, op := range []string{"cat current.json", "cat AGENTS.md", "cat rig.schema.json", "head current.json"} {
 			if strings.Contains(command, op) {
 				code = "reading"
+				if reporter != nil {
+					_, file, _ := strings.Cut(op, " ")
+					fmt.Fprintln(reporter.out, "[Agent] Reading", file)
+				}
 				break
 			}
 		}
@@ -302,10 +306,14 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start Codex: %w", err)
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, fmt.Errorf("start Agent: %w", exec.ErrNotFound)
+		}
+		return nil, fmt.Errorf("start Agent: %w", err)
 	}
-	log.Printf("task %s: Codex started pid=%d", taskID, cmd.Process.Pid)
+	log.Printf("task %s: [Agent] Started pid=%d", taskID, cmd.Process.Pid)
 	s.stage("running", nil)
+	reporter := terminalReporter(s.published.Model)
 	done := make(chan error, 1)
 	go func() {
 		scan := bufio.NewScanner(out)
@@ -331,7 +339,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 			case "thread.started", "turn.started":
 			case "item.started", "item.completed":
 				if evt.Type == "item.started" || evt.Item.Type == "file_change" {
-					s.activity(taskID, evt.Item.Type, evt.Item.Command)
+					s.activity(taskID, evt.Item.Type, evt.Item.Command, reporter)
 				}
 			case "error", "turn.failed":
 				failed = failed || evt.Type == "turn.failed"
@@ -350,7 +358,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 		}
 		err := cmd.Wait()
 		if scan.Err() != nil {
-			err = fmt.Errorf("reading Codex events: %w", scan.Err())
+			err = fmt.Errorf("reading Agent events: %w", scan.Err())
 		} else if err == nil && (!success || failed) {
 			err = errors.New("incomplete turn")
 		}
@@ -361,7 +369,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 			if hint == "" {
 				hint = "unclassified"
 			}
-			done <- fmt.Errorf("Codex: %w (last_event=%s hint=%q stderr_bytes_captured=%d)", err, lastEvent, hint, len(stderr.data))
+			done <- fmt.Errorf("Agent: %w (last_event=%s hint=%q stderr_bytes_captured=%d)", err, lastEvent, hint, len(stderr.data))
 			return
 		}
 		done <- nil
@@ -375,6 +383,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 			if b, e := resultFile(dir, "draft.json"); e == nil && !bytes.Equal(last, b) {
 				last = b
 				s.stage("running", b)
+				reporter.report("draft.json", b)
 				log.Printf("task %s: preview bytes=%d", taskID, len(b))
 			}
 		case err := <-done:
@@ -382,7 +391,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 				return nil, err
 			}
 			s.stage("validating", nil)
-			log.Printf("task %s: validating final.json", taskID)
+			log.Printf("task %s: [Agent] Validating final.json", taskID)
 			b, err := resultFile(dir, "final.json")
 			if err != nil {
 				if len(b) == 0 {
@@ -390,6 +399,7 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 				}
 				return nil, fmt.Errorf("final.json validation failed (%d bytes, %T)", len(b), err)
 			}
+			reporter.report("final.json", b)
 			return b, nil
 		}
 	}

@@ -23,6 +23,7 @@ writeFileSync(
   join(dir, "codex"),
   `#!/bin/sh
 set -eu
+sleep 0.5
 cp "$TMPDIR/flight.json" draft.json
 sleep 4
 cp draft.json final.json
@@ -396,6 +397,7 @@ window.SpeechRecognition=class {
   await p.waitForFunction(
     () => document.querySelector("#status").textContent === "Designing…",
   );
+  assert.match(await p.textContent("#progress"), /AGENT ACTIVE/);
   await p.waitForTimeout(900);
   assert.equal(await p.textContent("#name"), "Apex GT");
   await p.evaluate(() =>
@@ -570,8 +572,12 @@ window.SpeechRecognition=class {
     data: { prompt: "First change" },
   });
   assert.equal(first.status(), 202);
-  await p.waitForFunction(() =>
-    document.querySelector("#progress").textContent.includes("HOLD TO QUEUE"),
+  await p.waitForFunction(
+    () =>
+      document
+        .querySelector("#progress")
+        .textContent.includes("AGENT ACTIVE") &&
+      document.querySelector("#progress").textContent.includes("HOLD TO QUEUE"),
   );
   await p.locator("#run").focus();
   await p.keyboard.down("Space");
