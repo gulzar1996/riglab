@@ -82,6 +82,10 @@ export class Designer {
   ) {
     this.bot.root.visible = !quest;
     scene.add(this.bot.root);
+    const intro = $("intro");
+    new ResizeObserver(() => {
+      this.introBottom = intro.offsetTop + intro.offsetHeight;
+    }).observe(intro);
     this.layout();
     const canvas = $("view").querySelector("canvas")!;
     const ray = new T.Raycaster();
@@ -459,12 +463,16 @@ export class Designer {
     });
     this.layout();
   }
+  private introBottom = 0;
   private center = new T.Vector2();
   private layout() {
     const root = this.bot.root;
     const portrait = innerWidth < 751 && innerHeight > innerWidth;
     const shortLandscape = innerHeight < 600 && innerWidth > innerHeight;
+    // Fit the robot between the wrapped description and the controller.
+    const robotBottom = innerHeight * 0.47;
     const height = Math.min(
+      portrait ? Math.max(1, robotBottom - this.introBottom - 8) : Infinity,
       Math.max(235, innerWidth * 0.23),
       440,
       innerHeight * (portrait ? 0.21 : shortLandscape ? 0.56 : 0.47),
@@ -479,7 +487,9 @@ export class Designer {
     );
     let y = T.MathUtils.clamp(
       this.pos?.y ??
-        innerHeight * (portrait ? 0.365 : shortLandscape ? 0.68 : 0.56),
+        (portrait
+          ? robotBottom - height / 2
+          : innerHeight * (shortLandscape ? 0.68 : 0.56)),
       height * 0.55,
       innerHeight - height * 0.54,
     );

@@ -632,6 +632,8 @@ window.SpeechRecognition=class {
     [390, 844],
     [844, 390],
     [320, 568],
+    [568, 320],
+    [375, 667],
   ]) {
     await phone.setViewportSize({ width, height });
     const key = await run.boundingBox();
@@ -642,17 +644,20 @@ window.SpeechRecognition=class {
     const copy = phone.locator(".description");
     assert.ok(await copy.locator(".examples").isVisible());
     assert.ok(await copy.locator("p").last().isVisible());
-    const reachable = await copy.evaluate((el) => {
-      const { x, y, width, bottom } = el.getBoundingClientRect();
-      if (!el.contains(document.elementFromPoint(x + width / 2, y + 5)))
-        return false;
-      el.scrollTop = el.scrollHeight;
+    const fullyVisible = await copy.evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
       return (
+        top >= 0 &&
+        bottom <= innerHeight &&
         el.scrollWidth <= el.clientWidth &&
+        el.scrollHeight <= el.clientHeight &&
         el.lastElementChild.getBoundingClientRect().bottom <= bottom + 1
       );
     });
-    assert.ok(reachable, `Description must be readable at ${width}×${height}`);
+    assert.ok(
+      fullyVisible,
+      `Description must fit without scrolling at ${width}×${height}`,
+    );
   }
   await phone.setViewportSize({ width: 390, height: 844 });
   const cdp = await phone.context().newCDPSession(phone);
