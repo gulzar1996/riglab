@@ -52,13 +52,28 @@ h2 {
 }
 h1 {
   position: absolute;
-  top: 5dvh;
-  width: 100%;
-  margin: 0;
+  top: max(56px, 6dvh);
+  inset-inline: 0;
+  width: 96vw;
+  margin: 0 auto;
   text-align: center;
-  font-size: clamp(24px, min(6dvh, 7vw), 64px);
+  font-size: min(5dvh, 4.85vw, 58px);
+  line-height: 1.04;
   font-weight: 500;
   letter-spacing: -0.06em;
+}
+h1 span {
+  display: block;
+}
+@media (max-width: 750px) and (orientation: portrait) {
+  h1 {
+    font-size: min(4.85vw, 21px);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  h1 {
+    top: 40px;
+  }
 }
 #view {
   position: fixed;

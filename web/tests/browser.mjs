@@ -425,7 +425,10 @@ window.SpeechRecognition=class {
   await p.reload();
   await p.waitForSelector("#status.online");
   assert.equal(await p.getAttribute("#owner", "aria-label"), "Access");
-  assert.match(await p.textContent("#progress"), /SYSTEM ONLINE REVISION 02/);
+  await p
+    .locator("#progress")
+    .filter({ hasText: "SYSTEM ONLINE REVISION 02" })
+    .waitFor({ state: "attached" });
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => {
