@@ -1,5 +1,4 @@
 import * as T from "three";
-import { macLink } from "./mac-code.ts";
 import {
   paint,
   keys,
@@ -39,8 +38,6 @@ export class Designer {
   private last = -Infinity;
   private keyboard = false;
   private shift = false;
-  private canConnect = true;
-  private macCode?: string;
   private submitAfterUnlock = false;
   private map = new T.CanvasTexture(document.createElement("canvas"));
   private mesh = new T.Mesh(
@@ -68,10 +65,7 @@ export class Designer {
   };
   private placed = false;
   private pos?: { x: number; y: number };
-  constructor(
-    scene: T.Scene,
-    private connectMac: (link: string) => void,
-  ) {
+  constructor(scene: T.Scene) {
     this.map.image.width = 640;
     this.map.image.height = panelHeight * 2;
     this.map.colorSpace = T.SRGBColorSpace;
@@ -231,7 +225,7 @@ export class Designer {
       } else if (res.status === 409) this.message = "Another edit is running";
       else if (res.status !== 202) this.message = "Prompt rejected";
       else {
-        if (this.macCode === undefined) this.keyboard = false;
+        this.keyboard = false;
         if (this.brief.value.trim() === prompt) this.brief.value = "";
       }
     } catch {
@@ -279,7 +273,6 @@ export class Designer {
   }
   private toggle() {
     this.folded = !this.folded;
-    this.macCode = undefined;
     this.keyboard = false;
     this.invalidate();
     this.layout();
@@ -325,8 +318,6 @@ export class Designer {
       prompt: this.brief.value,
       history: this.steps.slice(0, -1),
       keyboard: this.keyboard,
-      canConnect: this.canConnect,
-      macCode: this.macCode,
       shift: this.shift,
     };
     const c = xr ? this.map.image.getContext("2d")! : this.ctx;
@@ -336,46 +327,19 @@ export class Designer {
   session(active: boolean) {
     this.mesh.visible = active;
     this.placed = false;
-    this.macCode = undefined;
     this.keyboard = false;
     this.moving = undefined;
     this.pressed.clear();
     this.invalidate();
   }
-  setCanConnectMac(available: boolean) {
-    this.canConnect = available;
-    if (!available && this.macCode !== undefined) {
-      this.macCode = undefined;
-      this.keyboard = false;
-    }
-    this.invalidate();
-  }
   private tap(x: number, y: number) {
-    const code = this.macCode;
-    const mac = code !== undefined;
     if (this.folded || (y < 55 && x > 265)) this.toggle();
-    else if (this.canConnect && y < 55 && x >= 10 && x <= 165) {
-      this.macCode = mac ? undefined : "";
-      this.keyboard = !mac;
-      this.shift = false;
-      this.invalidate();
-    } else if (y < 55 && x > 165 && !mac) this.owner();
+    else if (y < 55 && x > 165) this.owner();
     else if (y > 320 && this.keyboard) {
-      const key = keys(this.shift, mac).find(
+      const key = keys(this.shift).find(
         (k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + 34,
       )?.key;
       if (!key) return;
-      if (mac) {
-        if (key === "Cancel") {
-          this.macCode = undefined;
-          this.keyboard = false;
-        } else if (key === "Clear") this.macCode = "";
-        else if (key === "⌫") this.macCode = code.slice(0, -1);
-        else if (/^[a-z0-9]$/.test(key) && code.length < 5)
-          this.macCode = code + key;
-        this.invalidate();
-        return true;
-      }
       if (key === "Done") this.keyboard = false;
       else if (key === "Shift") this.shift = !this.shift;
       else if (key === "⌫")
@@ -383,14 +347,6 @@ export class Designer {
       else this.brief.value += key === "Space" ? " " : key;
       this.message = "";
       this.invalidate();
-    } else if (mac) {
-      const link = macLink(code);
-      if (link && y >= 240 && y <= 286 && x >= 32 && x <= 288) {
-        this.macCode = undefined;
-        this.keyboard = false;
-        this.invalidate();
-        this.connectMac(link);
-      }
     } else if (y >= 235 && x > 228) void this.run();
     else if (y >= 235) {
       this.keyboard = !this.keyboard;

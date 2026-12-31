@@ -45,7 +45,7 @@ async function start() {
       code.reportValidity();
     }
   };
-  const autoEnter = quest && location.hash !== "#mac";
+  const autoEnter = quest && isMacPage(page) && location.hash !== "#mac";
   const supported = await navigator.xr
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
@@ -112,14 +112,7 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
-  const designer = new Designer(scene, (link) => {
-    if (!isMacPage(page, link)) {
-      location.assign(link);
-      return;
-    }
-    sender.stop();
-    sender.connect();
-  });
+  const designer = new Designer(scene);
   const xr = new Controls(root, handle, xrRotate, sensitivity);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
@@ -255,9 +248,6 @@ async function start() {
     refreshNotice();
   }
   function refreshNotice() {
-    designer.setCanConnectMac(
-      inputNotice === "Mac offline" || inputNotice === "Input off",
-    );
     const label = message || inputNotice;
     notice.visible = !desktop() && !!label;
     if (!label) return;

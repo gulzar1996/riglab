@@ -130,7 +130,14 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
 `,
   });
   if (managed) {
-    await q.goto(base + "/#mac");
+    await q.goto(base);
+    await q.waitForFunction(
+      () => document.querySelector("#name").textContent !== "Loading…",
+    );
+    assert.ok(!(await q.evaluate(() => device.activeSession)));
+    await q.locator("#mac-code").fill("zz");
+    await q.locator("#mac-connect button").click();
+    assert.ok(await q.locator("#mac-code:invalid").count());
     await q.locator("#mac-code").fill("z6j");
     const link = "https://192.168.178.27:8443/mac/";
     assert.equal(await q.locator("#mac-target").textContent(), link);
@@ -141,6 +148,12 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
     await q.waitForURL(link);
   }
   await q.goto(managed ? "https://127.0.0.1:" + input + "/mac/" : base);
+  if (!managed) {
+    await q.waitForFunction(
+      () => document.querySelector("#name").textContent !== "Loading…",
+    );
+    await q.locator("#enter").click();
+  }
   await q.waitForFunction(
     () => window.device.activeSession?.inputSources.length,
   );
@@ -286,7 +299,7 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   );
   assert.equal(await game.locator("pre").count(), 1);
   console.log(
-    "Passed Quest auto-entry, bridge, extension, trigger, remap and disconnect",
+    "Passed Quest entry, bridge, extension, trigger, remap and disconnect",
   );
 } finally {
   await context?.close();
