@@ -1,6 +1,6 @@
 import { quest } from "./pad.ts";
 import * as T from "three";
-import { makeBot, type Action } from "./panel-art.ts";
+import { connectionLabels, makeBot, type Action } from "./panel-art.ts";
 import {
   BrowserSpeech,
   RecordedSpeech,
@@ -15,7 +15,7 @@ const talkHint = [
   "you want to build",
 ];
 const labels: Record<string, string> = {
-  idle: "SYSTEM ONLINE",
+  ...connectionLabels,
   queued: "QUEUED",
   running: "AGENT ACTIVE",
   reading: "READING DESIGN",
@@ -24,7 +24,6 @@ const labels: Record<string, string> = {
   validating: "VALIDATING",
   completed: "BUILD COMPLETE",
   failed: "BUILD FAILED",
-  offline: "RECONNECTING",
 };
 type Snapshot = {
   status: string;
@@ -544,7 +543,7 @@ export class Designer {
                     this.message || (this.token ? "HOLD TO QUEUE" : ""),
                   ]
                 : s.status === "offline"
-                  ? ["RECONNECTING"]
+                  ? [labels.offline]
                   : [
                       labels[s.status],
                       ...(s.status === "failed" ? ["RIG RESTORED"] : []),

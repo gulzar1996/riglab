@@ -450,7 +450,7 @@ window.SpeechRecognition=class {
     .locator("#progress")
     .filter({
       hasText:
-        /^SYSTEM ONLINE\s+talk to and describe a game controller you want to build$/,
+        /^Online\s+talk to and describe a game controller you want to build$/,
     })
     .waitFor({ state: "attached" });
   assert.equal(await p.textContent("#name"), "Apex Flight");

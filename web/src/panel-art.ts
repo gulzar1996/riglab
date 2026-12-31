@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export type Action = "build" | "confirm" | "discard" | "page";
+export const connectionLabels = { idle: "Online", offline: "Offline" };
 const browserDisplay = {
   scale: 2.1,
   font: 40,
@@ -167,14 +168,30 @@ export function makeBot() {
     map.anisotropy = 4;
     return { ctx: c.getContext("2d")!, map };
   }
-  const label = canvas(660, 200);
-  label.ctx.font = "1000 185px Arial";
-  label.ctx.textAlign = "center";
-  label.ctx.fillStyle = "#151518";
-  label.ctx.fillText("BUILD", 330, 165, 635);
+  const label = canvas(780, 240);
+  const print = label.ctx;
+  print.fillStyle = print.strokeStyle = "#151518";
+  print.beginPath();
+  print.roundRect(65, 40, 56, 100, 28);
+  print.fill();
+  print.lineWidth = 16;
+  print.lineCap = "round";
+  print.beginPath();
+  print.moveTo(40, 102);
+  print.lineTo(40, 112);
+  print.arc(93, 112, 53, Math.PI, 0, true);
+  print.lineTo(146, 102);
+  print.moveTo(93, 165);
+  print.lineTo(93, 196);
+  print.moveTo(65, 196);
+  print.lineTo(121, 196);
+  print.stroke();
+  print.font = "1000 185px Arial";
+  print.textAlign = "center";
+  print.fillText("BUILD", 467, 185, 570);
   part(
     cap,
-    new T.PlaneGeometry(142, 50),
+    new T.PlaneGeometry(146, 45),
     new T.MeshBasicMaterial({ map: label.map, transparent: true }),
     0,
     0,
@@ -319,11 +336,19 @@ export function makeBot() {
     ctx.fillStyle = "#d8baff";
     ctx.fillRect(12, 10, 552, 6);
     ctx.font = `bold ${display.font}px Menlo, Consolas, monospace`;
-    content
-      .split("\n")
-      .forEach((line, i) =>
-        ctx.fillText(line, 12, display.baseline + i * display.spacing, 552),
-      );
+    const online = lines[0] === connectionLabels.idle;
+    const showDot = online || lines[0] === connectionLabels.offline;
+    if (showDot) {
+      ctx.fillStyle = online ? "#4ade80" : "#ff6060";
+      ctx.beginPath();
+      ctx.arc(28, display.baseline - display.font * 0.36, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d8baff";
+    }
+    content.split("\n").forEach((line, i) => {
+      const x = i === 0 && showDot ? 56 : 12;
+      ctx.fillText(line, x, display.baseline + i * display.spacing, 564 - x);
+    });
     map.needsUpdate = true;
   }
   return {
