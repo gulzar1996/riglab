@@ -29,3 +29,7 @@ sprite-logs:
 	sh scripts/sprite.sh logs
 sprite-checkpoint:
 	sh scripts/sprite.sh checkpoint
+
+.PHONY: quest
+quest:
+	go run ./cmd/quest

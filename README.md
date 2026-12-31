@@ -12,6 +12,14 @@ make dev
 
 Open [Riglab](http://localhost:8080). The command installs locked dependencies, builds the frontend, embeds it into Go and starts the server. Use `make run` to start the existing binary. `RIG_ADDR` defaults to 127.0.0.1:8080 and `RIG_DATA` to ./data. The Makefile generates a private token in data/owner-token unless you supply RIG_OWNER_TOKEN. Running the binary directly without a token disables the owner API.
 
+### Quest over Wi-Fi
+
+Leave the local server running on its default address. In a second terminal, run `make quest` on a trusted LAN. This prints the HTTPS address for Quest Browser. Connect the headset to the same network and open that address. The Mac's private IPv4 address on port 8080 redirects to HTTPS on port 8443. The viewer, placement and WebSocket endpoints are available on the LAN. Send owner prompts through localhost on the Mac.
+
+The helper uses OpenSSL 1.1.1+ to create a self-signed development certificate under data/tls. Quest Browser may warn about it or restrict immersive sessions. If it blocks access, use the USB instructions below. If you have multiple network adapters, set the Wi-Fi address explicitly with `QUEST_IP=192.168.178.27 make quest`. Stop the helper with Ctrl+C and restart it if the address changes.
+
+### Quest over USB
+
 For local Quest testing with an authorized USB connection and Android platform tools, run these commands while the headset is awake.
 
 ```sh
