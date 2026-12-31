@@ -1,4 +1,4 @@
-const ports = new Map();
+const ports = new Set();
 let raw = null,
   settings = {},
   timer,
@@ -53,49 +53,11 @@ function connect() {
 }
 connect();
 chrome.runtime.onConnect.addListener((port) => {
-  const id = port.sender.tab?.id;
-  if (id === undefined) return;
-  ports.get(id)?.disconnect();
-  ports.set(id, port);
-  port.onDisconnect.addListener(() => {
-    if (ports.get(id) === port) ports.delete(id);
-  });
+  if (!port.sender.tab) return;
+  ports.add(port);
+  port.onDisconnect.addListener(() => ports.delete(port));
   publish();
 });
-async function toggle(id) {
-  const port = ports.get(id);
-  if (port) {
-    ports.delete(id);
-    port.disconnect();
-    return;
-  }
-  await chrome.scripting.executeScript({
-    target: { tabId: id },
-    world: "MAIN",
-    files: ["pad.js"],
-  });
-  await chrome.scripting.executeScript({
-    target: { tabId: id },
-    func: () => {
-      const port = chrome.runtime.connect();
-      port.onMessage.addListener((detail) =>
-        window.dispatchEvent(new CustomEvent("riglab-input", { detail })),
-      );
-      port.onDisconnect.addListener(() =>
-        window.dispatchEvent(new Event("riglab-stop")),
-      );
-    },
-  });
-}
-chrome.runtime.onMessage.addListener(({ id, action }, sender, respond) => {
-  if (sender.tab) return;
-  if (action === "status") {
-    respond({ active: ports.has(id), raw, connected });
-    return;
-  }
-  toggle(id).then(
-    () => respond({ ok: true }),
-    (e) => respond({ error: e.message }),
-  );
-  return true;
+chrome.runtime.onMessage.addListener(({ action }, sender, respond) => {
+  if (!sender.tab && action === "status") respond({ raw, connected });
 });

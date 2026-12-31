@@ -63,14 +63,10 @@ try {
     });
 
   cpSync("../extension", ext, { recursive: true });
-  const manifest = JSON.parse(readFileSync(join(ext, "manifest.json")));
-  manifest.host_permissions = ["http://127.0.0.1/*"];
-  writeFileSync(join(ext, "manifest.json"), JSON.stringify(manifest));
   const script = join(ext, "worker.js");
   writeFileSync(
     script,
-    readFileSync(script, "utf8").replace(":8787/", ":" + output + "/") +
-      "\nglobalThis.enable=toggle;",
+    readFileSync(script, "utf8").replace(":8787/", ":" + output + "/"),
   );
   context = await chromium.launchPersistentContext(join(dir, "profile"), {
     channel: "chromium",
@@ -88,15 +84,31 @@ try {
     context.serviceWorkers()[0] ||
     (await context.waitForEvent("serviceworker"));
   console.log(worker.url());
-  async function enable(url) {
-    await worker.evaluate(async (url) => {
-      const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
-      await globalThis.enable(tab.id);
-    }, url);
-  }
   const game = await context.newPage();
   await game.goto(base + "/tester.html");
-  await enable(game.url());
+  await game.reload();
+  const host = await context.newPage();
+  const listing = "https://portal.example/";
+  const wrapper = "https://embed.example/index.html";
+  const race = "https://game.example/play";
+  for (const [url, body] of [
+    [listing, "<main>Portal</main>"],
+    [wrapper, `<iframe allow="gamepad" src="${race}"></iframe>`],
+    [
+      race,
+      "<script>window.read = navigator.getGamepads.bind(navigator)</script>",
+    ],
+  ])
+    await host.route(url, (route) =>
+      route.fulfill({ contentType: "text/html", body }),
+    );
+  await host.goto(listing);
+  await host.evaluate(() => {
+    window.received = false;
+    window.addEventListener("riglab-input", () => (window.received = true));
+  });
+  await host.setContent(`<iframe allow="gamepad" src="${wrapper}"></iframe>`);
+  const driver = host.frame({ url: race });
   const q = await context.newPage();
   q.on("console", (m) => {
     if (m.type() === "error") console.log(m.text().slice(0, 200));
@@ -165,6 +177,30 @@ send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
   await q.evaluate(() => (device.controllers.right.position.y += 0.08));
   await game.waitForFunction(() =>
     Array.from(navigator.getGamepads()).some((p) => p?.axes[0] < -0.05),
+  );
+  await q.evaluate(() =>
+    device.controllers.left.updateButtonValue("trigger", 0.5),
+  );
+  await driver.waitForFunction(() =>
+    Array.from(window.read()).some(
+      (p) =>
+        p?.axes[0] < -0.05 &&
+        p.buttons[7].value === 0.75 &&
+        p.buttons[6].value === 0.5,
+    ),
+  );
+  assert.equal(await host.evaluate(() => window.received), false);
+  await worker.evaluate(() => chrome.storage.local.set({ paused: true }));
+  for (const frame of [game, driver])
+    await frame.waitForFunction(
+      () =>
+        !Array.from(navigator.getGamepads()).some(
+          (p) => p?.id === "Riglab Virtual Controller",
+        ),
+    );
+  await worker.evaluate(() => chrome.storage.local.set({ paused: false }));
+  await driver.waitForFunction(() =>
+    Array.from(window.read()).some((p) => p?.buttons[7].value === 0.75),
   );
   await q.evaluate(() => device.activeSession.end());
   await game.waitForFunction(

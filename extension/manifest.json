@@ -1,10 +1,26 @@
 {
   "manifest_version": 3,
   "name": "Riglab Gamepad",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA23pF10CCzF/8XaM6trSra3Wre2HUXKfRnnW4tx9D2TZ8erkSo7GmR4bDPA77NHEl9GVNIPugUvfQbkLf1aqTuDtgvFj+yJd3zKQQKS/YVmwOt3PK61SCQvJ8VBqCd+F4mc3e4HkhF50fP/WnPVYvAO4hsKHr7OnOviLJxguKz1kxqibQRinvk3nM9UPprAdY1LPe4od004+5sLOz8q5RMlBw7SL15P+SnuAAjE56yKLlSZdret8PLbjX745qJ2G/5+344fuG341LyNjHGI3j8SFPdDp8EhhSGIx4vkQpdsZ0zdzLJtQ36RYq6w4GMgyyV8JA4fjOWotGxBfOIlq0hwIDAQAB",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["storage"],
   "background": { "service_worker": "worker.js", "type": "module" },
-  "action": { "default_popup": "popup.html" }
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "js": ["relay.js"]
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": ["pad.js"]
+    }
+  ]
 }

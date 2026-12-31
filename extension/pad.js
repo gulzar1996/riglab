@@ -1,8 +1,10 @@
 (() => {
-  window.dispatchEvent(new Event("riglab-stop"));
+  if (!navigator.getGamepads) return;
   const original = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
   const read = navigator.getGamepads.bind(navigator);
-  let pad, timer;
+  let pad,
+    timer,
+    requested = false;
   function event(name) {
     const e = new Event(name);
     Object.defineProperty(e, "gamepad", { value: pad });
@@ -24,6 +26,10 @@
   }
   function get() {
     const list = Array.from(read());
+    if (!requested) {
+      requested = true;
+      window.dispatchEvent(new Event("riglab-request"));
+    }
     if (pad && performance.now() - pad.timestamp >= 250) release();
     if (pad && !list[pad.index]) list[pad.index] = pad;
     return list;
@@ -33,7 +39,7 @@
     value: get,
   });
   function input({ detail }) {
-    if (!detail.raw) return release();
+    if (!detail.axes) return release();
     const native = read();
     if (pad && native[pad.index]) release();
     const fresh = !pad;

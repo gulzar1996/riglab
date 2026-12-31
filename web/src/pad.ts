@@ -97,6 +97,7 @@ export function monitor() {
     count = 0,
     last = 0,
     rate = 0,
+    paused = false,
     bridge = false,
     enabled = false;
   const $ = (key: string) => document.getElementById(key)!;
@@ -112,6 +113,7 @@ export function monitor() {
   window.addEventListener("riglab-input", (e) => {
     const detail = (e as CustomEvent).detail;
     enabled = true;
+    paused = !!detail.paused;
     bridge = detail.connected;
     latest = detail.raw;
     at = performance.now();
@@ -121,6 +123,8 @@ export function monitor() {
     enabled = false;
     latest = null;
   });
+  // Subscribe to the moving preview even with the monitor collapsed.
+  window.dispatchEvent(new Event("riglab-preview"));
   const read = () => (performance.now() - at < 250 ? latest : null);
   let previous = 0;
   return {
@@ -139,17 +143,19 @@ export function monitor() {
       const pad = Array.from(navigator.getGamepads?.() || []).find(
         (p) => p?.id === "Riglab Virtual Controller",
       );
-      $("link").textContent = !enabled
-        ? "Enable Riglab in the extension on this tab"
-        : !bridge
-          ? "Mac bridge offline"
-          : !incoming
-            ? "Bridge online · Waiting for Quest"
-            : incoming.model !== model
-              ? "Waiting for matching design"
-              : pad
-                ? "Quest → Mac → Chrome · " + rate + " Hz"
-                : "Waiting for virtual controller";
+      $("link").textContent = paused
+        ? "Riglab Gamepad paused"
+        : !enabled
+          ? "Waiting for Riglab Gamepad"
+          : !bridge
+            ? "Mac bridge offline"
+            : !incoming
+              ? "Bridge online · Waiting for Quest"
+              : incoming.model !== model
+                ? "Waiting for matching design"
+                : pad
+                  ? "Quest → Mac → Chrome · " + rate + " Hz"
+                  : "Waiting for virtual controller";
       $("raw").textContent = incoming
         ? "Quest X " +
           incoming.axes[0].toFixed(2) +

@@ -306,7 +306,7 @@ struct Panel: View {
             NSWorkspace.shared.activateFileViewerSelecting([s.folder])
           }
           Text(
-            "3. Pin Riglab Gamepad. Choose Enable on this tab for each game or preview. Repeat after reloading."
+            "3. Allow site access. Riglab connects automatically. Reload any games already open."
           )
         }.font(.callout).padding(.top, 6)
       }

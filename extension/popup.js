@@ -1,7 +1,6 @@
 const $ = (s) => document.getElementById(s);
-const [{ id }] = await chrome.tabs.query({ currentWindow: true, active: true });
-const status = () => chrome.runtime.sendMessage({ id, action: "status" });
-const { active, raw } = await status();
+const status = () => chrome.runtime.sendMessage({ action: "status" });
+const { raw } = await status();
 async function update() {
   const s = await status();
   $("state").textContent = s.raw
@@ -12,12 +11,17 @@ async function update() {
 }
 update();
 setInterval(update, 1000);
-$("toggle").textContent = active ? "Disconnect this tab" : "Enable on this tab";
+let { paused = false } = await chrome.storage.local.get("paused");
+function renderToggle() {
+  $("toggle").textContent = paused
+    ? "Resume on all sites"
+    : "Pause on all sites";
+}
+renderToggle();
 $("toggle").onclick = async () => {
-  const result = await chrome.runtime.sendMessage({ action: "toggle", id });
-  if (result.error) {
-    $("toggle").textContent = "Open a regular game or Riglab tab";
-  } else window.close();
+  paused = !paused;
+  await chrome.storage.local.set({ paused });
+  renderToggle();
 };
 const { settings = { map: {} } } = await chrome.storage.local.get("settings");
 const save = () => chrome.storage.local.set({ settings });
