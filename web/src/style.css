@@ -774,6 +774,15 @@ body:not(.quest) #quest-owner {
   (pointer: coarse) and (max-height: 600px) and (orientation: landscape) {
   body:not(.quest) {
     --keys-bottom: calc(6px + env(safe-area-inset-bottom));
+    --keys-width: min(144px, 44vw);
+  }
+  body:not(.quest) .actions {
+    position: fixed;
+    right: calc(50% + var(--keys-width) / 2);
+    bottom: var(--keys-bottom);
+    height: 52px;
+    gap: 0;
+    padding-right: clamp(0px, 50vw - var(--keys-width) / 2 - 88px, 12px);
   }
   body:not(.quest) #library {
     bottom: calc(var(--keys-bottom) + 60px);
@@ -783,6 +792,7 @@ body:not(.quest) #quest-owner {
     height: 52px;
   }
   #gauge {
+    margin-left: auto;
     flex-direction: column;
     gap: 2px;
     font-size: 12px;
@@ -796,7 +806,7 @@ body:not(.quest) #quest-owner {
     left: 50%;
     transform: translateX(-50%);
     bottom: var(--keys-bottom);
-    width: min(144px, 44vw);
+    width: var(--keys-width);
     background: #242126;
     border-radius: 16px;
     padding: 4px;

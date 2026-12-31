@@ -478,15 +478,20 @@ export class Designer {
     const root = this.bot.root;
     const portrait = innerWidth < 751 && innerHeight > innerWidth;
     const shortLandscape = innerHeight < 600 && innerWidth > innerHeight;
-    // Fit the robot between the wrapped description and the controller.
-    const robotBottom = innerHeight * 0.47;
-    const height = Math.min(
-      portrait ? Math.max(1, robotBottom - this.introBottom - 8) : Infinity,
-      Math.max(235, innerWidth * 0.23),
-      440,
-      innerHeight * (portrait ? 0.21 : shortLandscape ? 0.56 : 0.47),
-      innerWidth * (shortLandscape ? 0.27 : 0.48),
-    );
+    const height = portrait
+      ? Math.min(innerHeight * 0.29, innerWidth * 0.61)
+      : shortLandscape
+        ? Math.min(innerHeight * 0.64, innerWidth * 0.33)
+        : Math.min(
+            Math.max(235, innerWidth * 0.23),
+            440,
+            innerHeight * 0.47,
+            innerWidth * 0.48,
+          );
+    // Keep the text readable and let the larger robot extend over the model.
+    const defaultY = portrait
+      ? this.introBottom + 8 + height / 2
+      : innerHeight * (shortLandscape ? 0.66 : 0.56);
     // The terminal extends farther right than the balloon and rotor extend left.
     const right = height * 0.925;
     let x = T.MathUtils.clamp(
@@ -495,10 +500,7 @@ export class Designer {
       innerWidth - right,
     );
     let y = T.MathUtils.clamp(
-      this.pos?.y ??
-        (portrait
-          ? robotBottom - height / 2
-          : innerHeight * (shortLandscape ? 0.68 : 0.56)),
+      this.pos?.y ?? defaultY,
       height * 0.55,
       innerHeight - height * 0.54,
     );

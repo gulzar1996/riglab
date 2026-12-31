@@ -648,6 +648,15 @@ window.SpeechRecognition=class {
     assert.ok(key.height >= 44 && key.y + key.height <= height);
     assert.ok(Math.abs(key.x + key.width / 2 - width / 2) < 1);
     assert.ok(library.y + library.height <= key.y);
+    const github = await phone.locator("#github").boundingBox();
+    const lock = await phone.locator("#owner").boundingBox();
+    assert.ok(github.x >= 0 && github.x + github.width <= lock.x);
+    assert.ok(lock.x + lock.width <= key.x - 4);
+    for (const icon of [github, lock]) {
+      assert.equal(icon.y + icon.height / 2, key.y + key.height / 2);
+    }
+    const gauge = await phone.locator("#gauge").boundingBox();
+    assert.ok(gauge.x >= key.x + key.width);
     const copy = phone.locator(".description");
     assert.ok(await copy.locator(".examples").isVisible());
     assert.ok(await copy.locator("p").last().isVisible());
@@ -699,7 +708,7 @@ window.SpeechRecognition=class {
   await run.waitFor();
   assert.deepEqual(prompts, []);
   // Hold the robot's key, then confirm from the bottom row.
-  await touch("touchStart", { x: 190, y: 378 });
+  await touch("touchStart", { x: 128, y: 430 });
   await phone.waitForSelector("#run.held");
   await touch("touchEnd");
   const submitted = phone.waitForResponse("**/api/tasks");
