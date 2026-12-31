@@ -326,30 +326,8 @@ p {
   height: 1px;
   overflow: hidden;
 }
-#unlock {
-  margin-top: 20px;
-  display: grid;
-  gap: 6px;
-}
-#unlock input {
-  font: 16px monospace;
-  border: 1px solid #ccc;
-  padding: 12px;
-  border-radius: 8px;
-}
-#unlock p {
+#access [role="alert"] {
   color: #ad3022;
-}
-#unlock button {
-  color: white;
-  background: black;
-  border-radius: 8px;
-  font-size: 16px;
-}
-#access code {
-  display: block;
-  margin-top: 12px;
-  font-size: 14px;
 }
 body:not(.quest) #enter,
 .quest :is(main .poster, h1, footer, #monitor, #help, #status, .brand) {

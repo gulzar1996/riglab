@@ -162,44 +162,37 @@ export class Designer {
       if (document.hidden) this.cancel();
     });
     $("owner").onclick = () => this.owner();
-    const input = this.access.querySelector("input")!;
-    this.access.onclose = () => {
-      input.value = "";
-    };
-    $("unlock").onsubmit = async (e) => {
-      e.preventDefault();
-      const button = this.access.querySelector(
-        "#unlock button",
-      ) as HTMLButtonElement;
-      const token = input.value.trim();
-      button.disabled = true;
-      try {
-        const res = await this.request("/api/owner/check", token);
-        if (res.status !== 204) {
-          this.access.querySelector("[role=alert]")!.textContent =
-            res.status === 401
-              ? "Token rejected. Check that you copied the token for this server."
-              : `Owner check failed (HTTP ${res.status}).`;
-          return;
-        }
-        if (!this.access.open) return;
-        input.value = "";
-        this.message = "";
-        this.token = token;
-        this.speech =
-          res.headers.get("X-Rig-Voice") === "deepgram"
-            ? new RecordedSpeech(token)
-            : this.browserSpeech;
-
-        this.access.close();
-        this.invalidate();
-      } catch {
-        this.access.querySelector("[role=alert]")!.textContent =
-          "Could not reach the server. Check your connection and try again.";
-      } finally {
-        button.disabled = false;
+  }
+  async unlock(token: string) {
+    if (!secure) {
+      this.showAccess("Use HTTPS or localhost.");
+      return;
+    }
+    try {
+      const res = await this.request("/api/owner/check", token);
+      if (res.status !== 204) {
+        this.showAccess(
+          res.status === 401
+            ? "Token rejected. Check the token for this server."
+            : `Owner check failed (HTTP ${res.status}).`,
+        );
+        return;
       }
-    };
+      this.message = "";
+      this.token = token;
+      this.speech =
+        res.headers.get("X-Rig-Voice") === "deepgram"
+          ? new RecordedSpeech(token)
+          : this.browserSpeech;
+      this.access.close();
+      this.invalidate();
+    } catch {
+      this.showAccess("Could not reach the server. Check your connection.");
+    }
+  }
+  private showAccess(error = "") {
+    this.access.querySelector("[role=alert]")!.textContent = error;
+    if (!this.access.open) this.access.showModal();
   }
   private request(path: string, token: string, body?: string) {
     return fetch(path, {
@@ -229,16 +222,12 @@ export class Designer {
       return;
     }
 
-    this.access.querySelector("[role=alert]")!.textContent = "";
-    this.access.querySelector("#unlock button")!.textContent =
-      "Unlock designer";
-    this.access.showModal();
-    this.access.querySelector("input")!.focus();
+    this.showAccess();
   }
   private invalidate() {
     if (!this.token) this.speech = this.browserSpeech;
-    $("owner").title = this.token ? "Lock designer" : "Unlock designer";
-    $("owner").textContent = this.token ? "Lock" : "Unlock";
+    $("owner").title = this.token ? "Lock designer" : "Designer access";
+    $("owner").textContent = this.token ? "Lock" : "Access";
     $("quest-owner").textContent = this.token
       ? "Lock designer"
       : "Designer access";

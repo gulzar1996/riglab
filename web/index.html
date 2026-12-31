@@ -28,7 +28,7 @@
     <header>
       <div class="brand">Riglab</div>
       <div class="actions">
-        <button id="owner">Unlock</button
+        <button id="owner">Access</button
         ><button id="help"><sup>(1)</sup> Controls</button>
         <button id="quest-owner">Designer access</button>
         <button id="enter">
@@ -133,25 +133,11 @@
     <dialog id="access">
       <form method="dialog"><button aria-label="Close">×</button></form>
       <h2>Owner access</h2>
+      <p role="alert"></p>
       <p>
-        Paste this server’s owner token to send prompts in this tab. On your
-        Mac, run the command from the project folder.
+        Open Riglab with <code>?token=YOUR_TOKEN</code> in the URL to unlock the
+        designer. Keep the link private.
       </p>
-      <p>
-        <strong>Sprite</strong> <code>make sprite-copy-token</code><br />
-        <strong>Local server</strong> <code>pbcopy &lt; data/owner-token</code>
-      </p>
-      <form id="unlock">
-        <input
-          type="password"
-          aria-label="Owner token"
-          autocomplete="off"
-          required
-          placeholder="Owner token"
-        />
-        <p role="alert"></p>
-        <button>Unlock designer</button>
-      </form>
     </dialog>
     <dialog id="dialog">
       <form method="dialog"><button aria-label="Close">×</button></form>

@@ -87,14 +87,6 @@ window.SpeechRecognition=class {
     0,
   );
   assert.ok(await p.getByRole("button", { name: "Next version" }).isDisabled());
-  await p.locator('[aria-label="Settings"]').click();
-  await p.locator("#wasd").check();
-  await slider.press("ArrowRight");
-  assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
-  assert.equal(
-    await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
-    "1.05",
-  );
   await p.mouse.move(746, 400);
   await p.mouse.down();
   await p.mouse.move(722, 296, { steps: 5 });
@@ -108,17 +100,19 @@ window.SpeechRecognition=class {
   assert.equal(await p.locator("#brief").count(), 0);
 
   await p.click("#owner");
-  assert.ok((await p.innerText("#access")).includes("make sprite-copy-token"));
-  await p.fill("#unlock input", "invalid");
-  await p.click("#unlock button");
-  await p.waitForSelector("#unlock [role=alert]:not(:empty)");
-  assert.match(await p.innerText("#unlock [role=alert]"), /Token rejected/);
-  await p.fill("#unlock input", "test-only");
-  await p.click("#unlock button");
-  await p.waitForSelector("#owner[title='Lock designer']");
-  await p.waitForFunction(
-    () => document.querySelector("#unlock input").value === "",
-  );
+  assert.match(await p.innerText("#access"), /\?token=/);
+  assert.equal(await p.locator("#access input").count(), 0);
+  await p.goto(base + "/?token=invalid&keep=1#mac");
+  await p.waitForSelector("#access[open] [role=alert]");
+  assert.match(await p.innerText("#access [role=alert]"), /Token rejected/);
+  assert.equal(p.url(), base + "/?keep=1#mac");
+  async function unlock() {
+    await p.goto(base + "/?token=test-only");
+    await p.waitForSelector("#owner[title='Lock designer']");
+    await p.waitForSelector("#status.online");
+    assert.equal(p.url(), base + "/");
+  }
+  await unlock();
   await p.mouse.move(922, 545);
   await p.mouse.down();
   await p.waitForFunction(() => window.recording);
@@ -154,12 +148,6 @@ window.SpeechRecognition=class {
     assert.ok(req.postDataBuffer().length > 0);
     await route.fulfill({ json: { transcript: longPrompt } });
   });
-  async function unlock() {
-    await p.click("#owner");
-    await p.fill("#unlock input", "test-only");
-    await p.click("#unlock button");
-    await p.waitForSelector("#owner[title='Lock designer']");
-  }
   await unlock();
   await p.locator("#run").focus();
   await p.keyboard.down("Space");
@@ -181,6 +169,14 @@ window.SpeechRecognition=class {
   await p.click("#owner");
   await p.unroute("**/api/owner/check");
   await unlock();
+  await p.locator('[aria-label="Settings"]').click();
+  await p.locator("#wasd").check();
+  await slider.press("ArrowRight");
+  assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("rig-sensitivity")),
+    "1.05",
+  );
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(
@@ -335,6 +331,7 @@ window.SpeechRecognition=class {
   await p.evaluate(() => localStorage.removeItem("rig-pose"));
   await p.reload();
   await p.waitForSelector("#status.online");
+  assert.equal(await p.textContent("#owner"), "Access");
   assert.match(await p.textContent("#progress"), /SYSTEM ONLINE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);

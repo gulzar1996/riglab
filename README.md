@@ -17,7 +17,7 @@ make mac-app
 open bin/Riglab.app
 ```
 
-You can move the app to Applications and launch it from Finder. This is a locally signed build for the build Mac’s architecture. It includes a copy of the saved model from data/current.json at build time (or the starter wheel on a clean checkout). Check that model before sharing a build. On first run it seeds a separate design in `~/Library/Application Support/Riglab/data`. Updates preserve the app's design. To unlock the designer, use `pbcopy < "$HOME/Library/Application Support/Riglab/data/owner-token"` and paste privately into Unlock. Live generation requires the signed-in Codex CLI in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.
+You can move the app to Applications and launch it from Finder. This is a locally signed build for the build Mac’s architecture. It includes a copy of the saved model from data/current.json at build time (or the starter wheel on a clean checkout). Check that model before sharing a build. On first run it seeds a separate design in `~/Library/Application Support/Riglab/data`. Updates preserve the app's design. To unlock the designer, use `pbcopy < "$HOME/Library/Application Support/Riglab/data/owner-token"` and append the copied value to the app URL as `?token=YOUR_TOKEN`. Live generation requires the signed-in Codex CLI in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.
 
 1. Connect the Mac and Quest to the same trusted Wi-Fi. Allow local network access. Click the steering wheel in the menu bar. Open [Riglab on Sprite](https://byo-gaming-rig-carkv.sprites.app/) in Quest Browser, then enter the 3–5 characters from **Mac code**. Verify the IP address and port against the menu. The code selects the LAN input bridge for this tab. The frontend, design, designer access and placement stay on the site you opened.
 2. On first use, select **Check connection** to open the Mac's health page separately. The app uses a self-signed certificate. Verify the Mac address before trusting it. Return to Riglab and select **Connect** to enter MR. If the Mac's IP changes, exit MR and connect with the new code. The bridge accepts the exact Sprite origin above (override with `RIG_SPRITE_ORIGIN` at app launch) and the Mac's own HTTPS origin. Opening the menu's full `/mac/` link directly still runs the bundled local frontend with its separate saved design.
@@ -73,7 +73,7 @@ Defaults are `RIG_MAC_IP=192.168.178.27`, `RIG_HEADSET_IP=192.168.178.252`, `VIT
 
 For an **arcade controller**, ask the designer to “Build an arcade deck with a ball-top joystick, four WASD caps and two action buttons.” The joystick drives both left-stick axes. With **WASD override** enabled, tilt forward, left, back or right for W, A, S or D. Diagonals hold two keys. The mapped D-pad buttons also drive these keys. Update the Mac bridge and reload the Chrome extension together with the web client. See the [arcade example](web/tests/arcade.json).
 
-Ask the designer to “Add analog gas and brake pedals and bind two paddle shifters to LB and RB.” Existing designs keep their original geometry and bindings. The new starter wheel has working face buttons for fresh data directories. On Quest select **Designer access** on the entry screen before entering MR, or exit MR once to unlock and re-enter.
+Ask the designer to “Add analog gas and brake pedals and bind two paddle shifters to LB and RB.” Existing designs keep their original geometry and bindings. The new starter wheel has working face buttons for fresh data directories. On Quest open the private designer URL before entering MR.
 
 ## Operating the rig
 
@@ -86,7 +86,9 @@ Ask the designer to “Add analog gas and brake pedals and bind two paddle shift
 
 Drag the orange robot by its body to move it independently. Everyone sees the current build state and validated drafts on its terminal.
 
-To edit, select **Unlock** in the browser before entering MR. Paste the owner token into the password field. For a default local setup on macOS, copy it with `pbcopy < data/owner-token` from the project directory. Keep this credential private. It grants the ability to launch Codex jobs. The panel checks it with POST /api/owner/check and keeps it in memory until you lock the panel or reload the page.
+To edit, open the viewer with `?token=YOUR_TOKEN` before entering MR, for example `http://localhost:8080/?token=YOUR_TOKEN`. URL-encode the value if it contains special characters. On macOS, copy the local token with `pbcopy < data/owner-token` from the project directory. Riglab removes the parameter from the address bar, checks the token with POST /api/owner/check and keeps it in memory until you select **Lock** or reload. Reopen the private URL to unlock again.
+
+Keep this URL private. Anyone with the token can launch Codex jobs. Use HTTPS or localhost. The initial request includes the token and may appear in server or proxy logs.
 
 Hold **BUILD**, wait for **LISTENING**, speak your change and release to transcribe. Review the text on the robot’s terminal. Tap the terminal to cycle through numbered pages. Select **✓** to submit the displayed prompt to Codex or **✕** to discard it and record again. Only the recording tab sees the transcript. Discarding a prompt does not undo the transcription charge.
 
@@ -102,7 +104,7 @@ Each release sends one [prerecorded transcription request](https://developers.de
 
 ## Live design API
 
-Keep the owner token in your script or backend. Anyone who possesses it can run Codex jobs. Do not put it into a URL or browser bundle. The viewer, designs, drafts and task status are public.
+Keep the owner token in your script or backend. Anyone who possesses it can run Codex jobs. Use the Authorization header for API requests. Keep the token out of browser bundles. The viewer, designs, drafts and task status are public.
 
 ```sh
 BASE=http://127.0.0.1:8080
@@ -141,7 +143,7 @@ make sprite-setup
 make sprite-deploy
 ```
 
-Complete the separate [Codex device login](https://developers.openai.com/codex/auth/) when prompted during setup. If needed, enable device code login in ChatGPT security settings. The scripts never copy your local login. The deploy target builds a Linux AMD64 binary, checkpoints the Sprite, uploads the binary and launch script, registers and restarts the http service on port 8080, verifies its health and served frontend against this build and makes the URL public. Record the printed URL as BASE. The Sprite generates its own owner token, separate from the local server’s `data/owner-token`. For browser access, run `make sprite-copy-token` on your Mac in the project directory with the same `FLY_ORG` and `SPRITE_NAME` used for deployment. Paste into **Owner access** on the matching Sprite URL, then clear the clipboard with `pbcopy < /dev/null`.
+Complete the separate [Codex device login](https://developers.openai.com/codex/auth/) when prompted during setup. If needed, enable device code login in ChatGPT security settings. The scripts never copy your local login. The deploy target builds a Linux AMD64 binary, checkpoints the Sprite, uploads the binary and launch script, registers and restarts the http service on port 8080, verifies its health and served frontend against this build and makes the URL public. Record the printed URL as BASE. The Sprite generates its own owner token, separate from the local server’s `data/owner-token`. For browser access, run `make sprite-copy-token` on your Mac in the project directory with the same `FLY_ORG` and `SPRITE_NAME` used for deployment. Append `?token=YOUR_TOKEN` to the matching Sprite URL using the copied value, then clear the clipboard with `pbcopy < /dev/null`.
 
 For the task API, retrieve the Sprite token into a private shell variable.
 

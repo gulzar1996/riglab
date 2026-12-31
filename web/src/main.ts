@@ -27,6 +27,11 @@ async function start() {
   const form = el("mac-connect") as HTMLFormElement;
   const code = el("mac-code") as HTMLInputElement;
   const page = new URL(location.href);
+  const token = page.searchParams.get("token")?.trim();
+  if (page.searchParams.has("token")) {
+    page.searchParams.delete("token");
+    history.replaceState(history.state, "", page);
+  }
   const target = el("mac-target");
   const check = el("mac-check") as HTMLAnchorElement;
   let macHost = isMacPage(page) ? page.host : undefined;
@@ -124,6 +129,7 @@ async function start() {
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
   const designer = new Designer(scene, camera);
+  if (token) void designer.unlock(token);
   const xr = new Controls(root, handle, xrRotate, sensitivity);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
