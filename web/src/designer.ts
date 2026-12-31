@@ -417,11 +417,11 @@ export class Designer {
   private center = new T.Vector2();
   private layout() {
     const root = this.bot.root;
+    const portrait = innerWidth < 751 && innerHeight > innerWidth;
     const height = Math.min(
       Math.max(235, innerWidth * 0.23),
       440,
-      innerHeight *
-        (innerWidth < 751 && innerHeight > innerWidth ? 0.22 : 0.47),
+      innerHeight * (portrait ? 0.15 : 0.47),
       innerWidth * 0.48,
     );
     // The terminal extends farther right than the balloon and rotor extend left.
@@ -432,10 +432,7 @@ export class Designer {
       innerWidth - right,
     );
     let y = T.MathUtils.clamp(
-      this.pos?.y ??
-        (innerWidth < 751 && innerHeight > innerWidth
-          ? Math.max(innerHeight * 0.245, 110 + height * 0.45)
-          : innerHeight * 0.56),
+      this.pos?.y ?? (portrait ? innerHeight * 0.4 : innerHeight * 0.56),
       height * 0.55,
       innerHeight - height * 0.54,
     );

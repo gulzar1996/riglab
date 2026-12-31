@@ -50,13 +50,28 @@ h2 {
   letter-spacing: -0.065em;
   margin: 0;
 }
-h1 {
+#intro {
   position: absolute;
   top: max(56px, 6dvh);
   inset-inline: 0;
   width: 96vw;
   margin: 0 auto;
   text-align: center;
+}
+.description {
+  width: min(100%, 48em);
+  margin: clamp(6px, 1.5dvh, 18px) auto 0;
+  font-size: clamp(13px, 1.85dvh, 19px);
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+.description p {
+  margin: 0.35em 0 0;
+  font-size: inherit;
+  line-height: 1.3;
+}
+h1 {
+  margin: 0;
   font-size: min(5dvh, 4.85vw, 58px);
   line-height: 1.04;
   font-weight: 500;
@@ -66,12 +81,31 @@ h1 span {
   display: block;
 }
 @media (max-width: 750px) and (orientation: portrait) {
+  .description {
+    font-size: 13px;
+    margin-top: 6px;
+  }
   h1 {
     font-size: min(4.85vw, 21px);
   }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 760px) {
+  .description p {
+    display: inline;
+  }
+  .description {
+    width: min(100%, 56em);
+    line-height: 1.25;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  h1 span {
+    display: inline;
+  }
   h1 {
+    font-size: min(5dvh, 2.7vw);
+  }
+  #intro {
     top: 40px;
   }
 }
@@ -309,7 +343,6 @@ p {
   }
   #status {
     position: absolute;
-    top: 90%;
     font-size: 13px;
   }
   .scale {
@@ -356,7 +389,7 @@ p {
   color: #ad3022;
 }
 body:not(.quest) #enter,
-.quest :is(main h1, main .poster, footer, #monitor, #status) {
+.quest :is(main #intro, main .poster, footer, #monitor, #status) {
   display: none;
 }
 .quest header {

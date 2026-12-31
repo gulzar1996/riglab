@@ -92,7 +92,7 @@ window.SpeechRecognition=class {
   });
   assert.deepEqual(
     intro.map((a) => a.target),
-    ["H1", "DIV", "view", "designer-in"],
+    ["intro", "DIV", "view", "designer-in"],
   );
   assert.ok(intro[0].delay < intro[1].delay);
   assert.ok(intro[1].end <= intro[2].delay);
@@ -120,8 +120,11 @@ window.SpeechRecognition=class {
     assert.equal((await bar.boundingBox()).height, compact.height);
   }
   const heading = await p.getByRole("heading", { level: 1 }).boundingBox();
+  const description = await p.locator(".description").boundingBox();
+  assert.ok(heading.y + heading.height <= description.y);
   assert.ok(
-    heading.y + heading.height < (await p.locator(".poster").boundingBox()).y,
+    description.y + description.height <
+      (await p.locator(".poster").boundingBox()).y,
   );
   const waitForGauge = (opacity) =>
     p.waitForFunction(
