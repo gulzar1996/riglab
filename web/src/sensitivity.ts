@@ -1,10 +1,11 @@
 import * as T from "three";
+import type { Library } from "./library.ts";
 import { clamp } from "./motion.ts";
 
 const key = "rig-sensitivity";
 const halfTrack = 0.105;
 const switchY = -0.078;
-type Hover = number | "switch";
+type Hover = number | string;
 
 export function loadSensitivity() {
   try {
@@ -19,6 +20,7 @@ export class Sensitivity {
   value = loadSensitivity();
   wasd = false;
   private pressingSwitch = false;
+  private pressingButton = false;
   active?: XRInputSource;
   private triggers = new Set<XRInputSource>();
   private hover?: Hover;
@@ -30,7 +32,11 @@ export class Sensitivity {
       wasd: boolean,
       hover?: Hover,
     ) => void,
+    private library?: Library,
   ) {
+    if (library)
+      library.redraw = () =>
+        this.draw(this.value, false, this.wasd, this.hover);
     draw(this.value, false, this.wasd);
   }
   private save(value: number) {
@@ -106,6 +112,15 @@ export class Sensitivity {
       }
       if (dragging) {
         used.add(source);
+        if (this.pressingButton) {
+          if (
+            source.hand
+              ? !hit || Math.abs(hit.x) > 0.19 || hit.y < -0.12 || hit.y > 0.04
+              : !down
+          )
+            this.active = undefined;
+          continue;
+        }
         if (this.pressingSwitch) {
           if (
             source.hand
@@ -122,7 +137,22 @@ export class Sensitivity {
           continue;
         }
       } else {
-        if (!hit || Math.abs(hit.x) > 0.125) continue;
+        if (!hit) continue;
+        const button = this.library?.hit(180 + 1000 * hit.x, 30 - 1000 * hit.y);
+        if (button) {
+          if (!source.hand && (!down || this.triggers.has(source))) {
+            if (!down) hover = button.label;
+            continue;
+          }
+          this.active = source;
+          used.add(source);
+          this.pressingButton = true;
+          if (!button.disabled) button.run();
+          continue;
+        }
+        if ((this.library && !this.library.settings) || Math.abs(hit.x) > 0.125)
+          continue;
+        this.pressingButton = false;
         const toggle = Math.abs(hit.y - switchY) <= 0.022;
         if (!toggle && Math.abs(hit.y) > 0.022) continue;
         if (!source.hand && (!down || this.triggers.has(source))) {
@@ -153,7 +183,7 @@ export class Sensitivity {
       this.hover = hover;
       this.draw(
         this.value,
-        !!this.active && !this.pressingSwitch,
+        !!this.active && !this.pressingSwitch && !this.pressingButton,
         this.wasd,
         hover,
       );
@@ -161,13 +191,13 @@ export class Sensitivity {
   }
 }
 
-export function createSensitivity() {
+export function createSensitivity(library: Library) {
   const input = document.querySelector<HTMLInputElement>("#sensitivity")!;
   const output =
     document.querySelector<HTMLOutputElement>("#sensitivity-value")!;
   const checkbox = document.querySelector<HTMLInputElement>("#wasd")!;
-  const canvas = document.createElement("canvas");
-  canvas.width = 1040;
+  const canvas = document.querySelector<HTMLCanvasElement>("#library-canvas")!;
+  canvas.width = 1440;
   canvas.height = 560;
   const ctx = canvas.getContext("2d")!;
   ctx.scale(4, 4);
@@ -176,7 +206,7 @@ export function createSensitivity() {
   map.generateMipmaps = false;
   map.minFilter = T.LinearFilter;
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(0.26, 0.14).translate(0, -0.04, 0),
+    new T.PlaneGeometry(0.36, 0.14).translate(0, -0.04, 0),
     new T.MeshBasicMaterial({
       map,
       transparent: true,
@@ -185,50 +215,59 @@ export function createSensitivity() {
     }),
   );
   mesh.visible = false;
-  const control = new Sensitivity(mesh, (value, active, wasd, hover) => {
-    checkbox.checked = wasd;
-    if (input.valueAsNumber !== value) input.valueAsNumber = value;
-    const label = value.toFixed(2) + "×";
-    if (output.value !== label) output.value = label;
-    ctx.clearRect(0, 0, 260, 140);
-    ctx.beginPath();
-    ctx.roundRect(5, 5, 250, 50, 25);
-    ctx.fillStyle = active ? "rgba(110,116,124,.8)" : "rgba(80,85,92,.72)";
-    ctx.fill();
-    function dot(x: number, radius: number, color: string) {
+  const control = new Sensitivity(
+    mesh,
+    (value, active, wasd, hover) => {
+      checkbox.checked = wasd;
+      if (input.valueAsNumber !== value) input.valueAsNumber = value;
+      const label = value.toFixed(2) + "×";
+      if (output.value !== label) output.value = label;
+      ctx.clearRect(0, 0, 360, 140);
+      library.draw(ctx, typeof hover === "string" ? hover : undefined);
+      map.needsUpdate = true;
+      if (!library.settings) return;
+      ctx.save();
+      ctx.translate(50, 0);
       ctx.beginPath();
-      ctx.arc(x, 30, radius, 0, Math.PI * 2);
-      ctx.fillStyle = color;
+      ctx.roundRect(5, 5, 250, 50, 25);
+      ctx.fillStyle = active ? "rgba(110,116,124,.8)" : "rgba(80,85,92,.72)";
       ctx.fill();
-    }
-    for (let i = 0; i <= 35; i++)
-      dot(25 + 6 * i, i === 15 ? 2.3 : 1.35, "#ffffffde");
-    dot(25 + 6 * (Math.round(value * 20) - 5), active ? 19 : 16, "white");
-    if (typeof hover === "number") dot(130 + hover, 3.5, "#ff7030");
-    ctx.fillStyle = "white";
-    ctx.font = "600 12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.shadowColor = "#000";
-    ctx.shadowBlur = 10;
-    ctx.fillText("Sensitivity   " + label, 130, 71);
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.roundRect(5, 84, 250, 48, 24);
-    ctx.fillStyle = hover === "switch" ? "#666b73" : "rgba(80,85,92,.85)";
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.font = "600 15px sans-serif";
-    ctx.fillText("WASD override", 97, 113);
-    ctx.beginPath();
-    ctx.roundRect(184, 94, 54, 28, 14);
-    ctx.fillStyle = wasd ? "#fa6028" : "#303238";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(wasd ? 224 : 198, 108, 11, 0, Math.PI * 2);
-    ctx.fillStyle = "white";
-    ctx.fill();
-    map.needsUpdate = true;
-  });
+      function dot(x: number, radius: number, color: string) {
+        ctx.beginPath();
+        ctx.arc(x, 30, radius, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      for (let i = 0; i <= 35; i++)
+        dot(25 + 6 * i, i === 15 ? 2.3 : 1.35, "#ffffffde");
+      dot(25 + 6 * (Math.round(value * 20) - 5), active ? 19 : 16, "white");
+      if (typeof hover === "number") dot(130 + hover, 3.5, "#ff7030");
+      ctx.fillStyle = "white";
+      ctx.font = "600 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = 10;
+      ctx.fillText("Sensitivity   " + label, 130, 71);
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.roundRect(5, 84, 250, 48, 24);
+      ctx.fillStyle = hover === "switch" ? "#666b73" : "rgba(80,85,92,.85)";
+      ctx.fill();
+      ctx.fillStyle = "white";
+      ctx.font = "600 15px sans-serif";
+      ctx.fillText("WASD override", 97, 113);
+      ctx.beginPath();
+      ctx.roundRect(184, 94, 54, 28, 14);
+      ctx.fillStyle = wasd ? "#fa6028" : "#303238";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(wasd ? 224 : 198, 108, 11, 0, Math.PI * 2);
+      ctx.fillStyle = "white";
+      ctx.fill();
+      ctx.restore();
+    },
+    library,
+  );
   checkbox.onchange = () => control.setWASD(checkbox.checked);
   input.oninput = () => control.setFromPage(input.valueAsNumber);
   return control;

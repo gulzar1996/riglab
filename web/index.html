@@ -56,23 +56,28 @@
       </form>
       <span id="status" aria-live="polite">Connecting</span>
     </header>
-    <div id="sensitivity-control">
-      <label for="sensitivity">
-        Sensitivity
-        <input
-          id="sensitivity"
-          type="range"
-          min="0.25"
-          max="2"
-          step="0.05"
-          value="1"
-        />
-        <output for="sensitivity" id="sensitivity-value">1.00×</output>
-      </label>
-      <label for="wasd"
-        >WASD override<input id="wasd" type="checkbox" role="switch"
-      /></label>
-    </div>
+    <section id="library" aria-label="Controller library">
+      <canvas id="library-canvas" aria-hidden="true"></canvas>
+      <div id="library-buttons"></div>
+      <span id="library-title" role="status"></span>
+      <div id="sensitivity-control" hidden>
+        <label for="sensitivity">
+          Sensitivity
+          <input
+            id="sensitivity"
+            type="range"
+            min="0.25"
+            max="2"
+            step="0.05"
+            value="1"
+          />
+          <output for="sensitivity" id="sensitivity-value">1.00×</output>
+        </label>
+        <label for="wasd"
+          >WASD override<input id="wasd" type="checkbox" role="switch"
+        /></label>
+      </div>
+    </section>
     <details id="monitor">
       <summary>Gamepad</summary>
       <p id="link">Waiting for Riglab Gamepad</p>

@@ -17,7 +17,7 @@ func Handler(host string, upstream *url.URL) http.Handler {
 		}
 	}}
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /{$}", "GET /tester.html", "GET /assets/", "GET /ws", "POST /api/tasks", "POST /api/owner/check", "GET /health", "GET /api/rig", "GET /api/placement", "PUT /api/placement", "DELETE /api/placement"} {
+	for _, route := range []string{"GET /{$}", "GET /tester.html", "GET /assets/", "GET /ws", "POST /api/tasks", "POST /api/owner/check", "GET /health", "GET /api/rig", "GET /api/controllers", "GET /api/controllers/{revision}", "POST /api/controllers", "DELETE /api/controllers", "GET /api/placement", "PUT /api/placement", "DELETE /api/placement"} {
 		mux.Handle(route, proxy)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

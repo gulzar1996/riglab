@@ -6,6 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { build, lettering, type Design, type Rig } from "./model.ts";
 import { clamp } from "./motion.ts";
 import { Designer } from "./designer.ts";
+import { Library, type Catalog } from "./library.ts";
 import { createSensitivity } from "./sensitivity.ts";
 import { Controls } from "./xr.ts";
 
@@ -106,7 +107,8 @@ async function start() {
     lettering("Mac offline", "#ffb080", 6),
   );
   notice.visible = false;
-  const sensitivity = createSensitivity();
+  const library = new Library(renderer, scene);
+  const sensitivity = createSensitivity(library);
   root.add(handle, notice, sensitivity.mesh);
   if (!quest)
     window.addEventListener("riglab-input", (event) => {
@@ -130,10 +132,17 @@ async function start() {
     const narrow = innerWidth < 751,
       short = innerHeight < 600;
     const portrait = narrow && innerHeight > innerWidth && !short;
-    const fill = portrait ? 0.36 : short ? 0.48 : narrow ? 0.49 : 0.574;
+    // Leave room for the bottom panel and the handle beneath the model.
+    const fill = portrait
+      ? 0.31
+      : short
+        ? 0.45
+        : innerWidth <= 900
+          ? 0.49
+          : 0.55;
     camera.position.set(
       0,
-      span * (portrait ? 0.175 : -0.095),
+      span * (portrait ? 0.085 : -0.135),
       span /
         (2 *
           Math.tan(Math.PI / 10) *
@@ -290,7 +299,8 @@ async function start() {
     );
     ws.onmessage = (e) => {
       delay = 500;
-      const s: Snapshot = JSON.parse(e.data);
+      const s: Snapshot & Catalog = JSON.parse(e.data);
+      if (s.controllers) library.update(s);
       const text = (
         {
           queued: "Queued",
@@ -304,6 +314,7 @@ async function start() {
       apply(s);
     };
     ws.onclose = () => {
+      library.offline();
       status("Reconnecting");
       designer.update({ status: "offline", revision: 0, draft: 0 });
       setTimeout(connect, delay);

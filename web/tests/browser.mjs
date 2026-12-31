@@ -76,6 +76,13 @@ window.SpeechRecognition=class {
   await p.goto(base);
   await p.waitForSelector("#status.online");
   const slider = p.locator("#sensitivity");
+  assert.ok(await slider.isHidden());
+  assert.equal(
+    await p.getByRole("button", { name: "Delete controller" }).count(),
+    0,
+  );
+  assert.ok(await p.getByRole("button", { name: "Next version" }).isDisabled());
+  await p.locator('[aria-label="Settings"]').click();
   await p.locator("#wasd").check();
   await slider.press("ArrowRight");
   assert.equal(await p.textContent("#sensitivity-value"), "1.05×");
@@ -155,6 +162,13 @@ window.SpeechRecognition=class {
   await p.waitForFunction(
     async () => !!(await (await fetch("/api/placement")).json()),
   );
+  // The settings icon stays in place when the mode changes.
+  await point(0.282, -0.49, 1);
+  await point(0.282, -0.49, 0);
+  assert.ok(await slider.isHidden());
+  await point(0.282, -0.49, 1);
+  await point(0.282, -0.49, 0);
+  assert.ok(await slider.isVisible());
   // Drag beyond both ends of the slider on the repositioned rig.
   await point(0.13, -0.49, 1);
   await point(-0.02, -0.49, 1);
@@ -224,11 +238,28 @@ window.SpeechRecognition=class {
   assert.ok(
     await p.evaluate(() => device.activeSession === window.sessionBefore),
   );
+  // Switch back to the library in MR and select both models without exiting.
+  await point(0.282, -0.37, 1);
+  await point(0.282, -0.37, 0);
+  assert.ok(await slider.isHidden());
+  await point(0.078, -0.43, 1);
+  await point(0.078, -0.43, 0);
+  await p.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex GT",
+  );
+  await point(0.182, -0.55, 1);
+  await point(0.182, -0.55, 0);
+  await p.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex Flight",
+  );
+  assert.ok(
+    await p.evaluate(() => device.activeSession === window.sessionBefore),
+  );
   await p.evaluate(() => device.activeSession.end());
   await p.evaluate(() => localStorage.removeItem("rig-pose"));
   await p.reload();
   await p.waitForSelector("#status.online");
-  assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
+  assert.match(await p.textContent("#progress"), /SYSTEM ONLINE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => document.querySelector("#enter").click());
@@ -268,6 +299,25 @@ window.SpeechRecognition=class {
     null,
   );
   await p.click("#dialog [aria-label=Close]");
+  const peer = await b.newPage();
+  await peer.goto(base);
+  await peer.waitForSelector("#status.online");
+  const select = async (page, name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await select(p, "Apex GT");
+  await peer.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex GT",
+  );
+  await select(peer, "Apex Flight");
+  await select(p, "Delete controller");
+  await select(p, "Cancel");
+  await select(p, "Delete controller");
+  await select(p, "Delete");
+  await peer.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex GT",
+  );
+  assert.equal(await peer.locator('[aria-label="Apex Flight"]').count(), 0);
+  await peer.close();
   assert.deepEqual(errors, []);
   console.log(
     "Passed robot drag, designer unlock, MR voice, submission, preview, XR placement, model swap, session continuity, reload and reset.",

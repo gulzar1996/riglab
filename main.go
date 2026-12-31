@@ -39,6 +39,8 @@ type State struct {
 	Activity  string `json:"activity,omitempty"`
 }
 type server struct {
+	library         libraryState
+	names           map[int]string
 	mu              sync.Mutex
 	dir, token, cli string
 	timeout         time.Duration
@@ -63,11 +65,9 @@ func (s *server) publish(r Rig) error {
 	if err := store(s.path("revisions", fmt.Sprintf("%08d.json", r.Revision)), r); err != nil {
 		return err
 	}
-	if err := store(s.path("current.json"), r); err != nil {
-		return err
-	}
-	s.published = r
-	return nil
+	l := s.library
+	l.Latest = r.Revision
+	return s.commit(r, l)
 }
 func openServer(dir, token string) (*server, error) {
 	return openSeed(dir, token, bundled("models/default.json"))
@@ -86,11 +86,20 @@ func openSeed(dir, token string, seed []byte) (*server, error) {
 			err = s.publish(r)
 		}
 	} else if err == nil {
-		if err = json.Unmarshal(b, &s.published); err == nil {
+		var current currentFile
+		if err = json.Unmarshal(b, &current); err == nil {
+			s.published = current.Rig
+			s.library = current.libraryState
+			if s.library.Latest < s.published.Revision {
+				s.library.Latest = s.published.Revision
+			}
 			err = checkModel(s.published.Model, false)
 		}
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err = s.loadLibrary(); err != nil {
 		return nil, err
 	}
 	s.state = State{Rig: s.published, Status: "idle"}
@@ -100,7 +109,7 @@ func openSeed(dir, token string, seed []byte) (*server, error) {
 		if json.Unmarshal(b, &t) == nil && validID.MatchString(t.ID) {
 			t.Status = "failed"
 			t.Error = "service interrupted"
-			if t.Revision > 0 && t.Revision <= s.published.Revision {
+			if t.Revision > 0 && t.Revision <= s.library.Latest {
 				t.Status = "completed"
 				t.Error = ""
 			}
@@ -147,6 +156,10 @@ func (s *server) routes() http.Handler {
 		s.mu.Unlock()
 		reply(w, 200, v)
 	})
+	mux.HandleFunc("GET /api/controllers", s.controllers)
+	mux.HandleFunc("GET /api/controllers/{revision}", s.getRevision)
+	mux.HandleFunc("POST /api/controllers", s.changeController)
+	mux.HandleFunc("DELETE /api/controllers", s.changeController)
 	mux.HandleFunc("GET /api/placement", s.placement)
 	mux.HandleFunc("PUT /api/placement", s.placement)
 	mux.HandleFunc("DELETE /api/placement", s.placement)
@@ -227,7 +240,7 @@ func (s *server) placement(w http.ResponseWriter, r *http.Request) {
 
 // Subscribers receive complete snapshots. A slow viewer needs only the latest.
 func (s *server) sendLocked() {
-	b, _ := json.Marshal(s.state)
+	b := s.snapshot()
 	for c := range s.clients {
 		select {
 		case <-c:
@@ -246,7 +259,7 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 1)
 	s.mu.Lock()
 	s.clients[ch] = true
-	b, _ := json.Marshal(s.state)
+	b := s.snapshot()
 	ch <- b
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.clients, ch); s.mu.Unlock() }()

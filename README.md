@@ -2,6 +2,12 @@
 
 A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. An optional Go bridge on your Mac sends Quest controls over local Wi-Fi to a Chrome extension. Desktop and mobile clients stay in the non-XR preview.
 
+## Controller library
+
+The bottom panel in web and MR shows one 3D thumbnail per controller name. Select a thumbnail for its newest version. The arrows beside the name cycle through that controller’s versions. The outer arrows beside the thumbnails browse more controllers. Select the gear for sensitivity and WASD, then the gamepad icon to return. In MR, touch the panel or aim and press the trigger.
+
+**Anyone with access can change the shared selection or delete a controller for everyone.** Confirming the trash button hides all versions of that name and selects the newest Apex GT. Apex GT is protected. Only owners can use BUILD. Editing an older version adds a new revision and keeps later designs. A different name creates another entry.
+
 ## Mac menu bar app
 
 Build on macOS 13+ with Xcode command line tools, Go and Node as described below. Stop any running terminal versions of Riglab, the Quest proxy and the bridge first.
@@ -102,7 +108,9 @@ A successful submission returns HTTP 202 and a taskId. A busy server returns 409
 curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/api/tasks/$TASK_ID"
 ```
 
-The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig always returns the last published revision and model. GET /health reports server availability.
+The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig returns the selected committed revision and model. The stream also includes the controller list and library generation.
+
+GET /api/controllers returns `revision`, `generation` and `controllers` with names, ordered revision IDs in `versions`, and protection flags. GET /api/controllers/{revision} returns an available committed model and its revision. POST /api/controllers accepts JSON with the target `revision` and current `generation`. DELETE on the same route also requires the selected revision’s name in `confirm`. Changes return 204. Stale generations and active design jobs return 409. Archived revisions are excluded. GET /health reports server availability.
 
 Go runs [headless Codex](https://developers.openai.com/codex/noninteractive/) in a temporary workspace with a ten-minute timeout. Each valid change to draft.json can preview immediately. Only a successful turn and valid final.json can advance the revision. The server discards failed previews. Model swaps wait for release and preserve XR placement. See [model instructions](models/AGENTS.md) and [schema](models/rig.schema.json).
 
@@ -112,7 +120,7 @@ GET /api/placement sets the browser cookie and returns its pose or null. PUT acc
 
 ## Storage and recovery
 
-Keep one process per data directory. Back up the directory securely. The server stores current.json, revisions, per-device placements and task summaries. Changing the bundled starter wheel only affects fresh directories. To recover an earlier model, stop the server, back up current.json, validate the desired revision's model, and copy the revision envelope to current.json with a **new** revision number greater than all saved revisions. Keep the old history. Restart the server. Normal prompt edits never require a restart.
+Keep one process per data directory. Back up the directory securely. The server stores current.json, revisions, per-device placements and task summaries. Switching and deleting update `current.json` atomically. Its `revision` identifies the selection, `latest` tracks the highest committed revision and `archived` records hidden revision IDs. Older files without these fields load automatically. To recover a deleted controller, stop the server between jobs and back up the directory. Identify the desired model files under `revisions/`, remove their decimal IDs from the `archived` object, increment `generation` and restart. Leave the revision files, selection and `latest` intact. Normal library and BUILD actions never require a restart.
 
 ## Deploy later on Fly.io Sprites 2
 

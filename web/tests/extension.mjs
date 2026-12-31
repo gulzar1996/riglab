@@ -154,6 +154,7 @@ send(data){
       await q.locator("#mac-check").getAttribute("href"),
       "https://192.168.178.27:8443/health",
     );
+    await q.locator('[aria-label="Settings"]').click();
     await q.locator("#wasd").check();
     await q.locator("#mac-connect button").click();
   } else {
@@ -318,6 +319,7 @@ send(data){
   await preview.waitForFunction(
     () => document.querySelector("#name").textContent !== "Loading…",
   );
+  await preview.locator('[aria-label="Settings"]').click();
   await preview.locator("#wasd").click();
   await q.waitForFunction(() => document.querySelector("#wasd").checked);
   await keyboard.bringToFront();

@@ -32,10 +32,10 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	v, active := s.state, s.active
+	v, active, target := s.state, s.active, s.library.Latest+1
 	s.mu.Unlock()
 	if active && name == v.TaskID {
-		reply(w, 200, task{name, v.Status, v.Revision + 1, ""})
+		reply(w, 200, task{name, v.Status, target, ""})
 		return
 	}
 	b, err := os.ReadFile(s.path("tasks", name+".json"))
@@ -63,7 +63,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "task in progress", 409)
 		return
 	}
-	t := task{id(), "queued", s.published.Revision + 1, ""}
+	t := task{id(), "queued", s.library.Latest + 1, ""}
 	if store(s.path("active.json"), t) != nil {
 		s.mu.Unlock()
 		http.Error(w, "storage error", 500)
