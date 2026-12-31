@@ -150,8 +150,11 @@ device.installRuntime({forceInstall:true})
   await point(0.28, -0.242, 0);
   await point(0.23, -0.175, 1);
   await point(0.23, -0.175, 0);
-  await point(0.347, -0.315, 1);
-  await point(0.347, -0.315, 0);
+  // Step directly in front of the released panel. K is now 9 cm right of center.
+  await p.evaluate(() => (device.position.x = 0.28));
+  await point(0.37, -0.315, 1);
+  await point(0.37, -0.315, 0);
+  await p.evaluate(() => (device.position.x = 0));
   assert.equal(await p.inputValue("#brief"), "Change to a flight stick");
   const taskResponse = p.waitForResponse(
     (r) => r.url() === base + "/api/tasks",
@@ -238,8 +241,8 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
   await p.waitForTimeout(700);
   async function tapPanel(x, y) {
-    const px = 0.35 + (0.847 * (x - 160) - 0.042 * (y - 160)) / 1000;
-    const py = -0.065 - (0.997 * (y - 160)) / 1000;
+    const px = 0.35 + (0.839 * (x - 160) - 0.055 * (y - 160)) / 1000;
+    const py = -0.065 - (0.995 * (y - 160)) / 1000;
     await point(px, py, 1);
     await point(px, py, 0);
   }
