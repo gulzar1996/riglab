@@ -6,7 +6,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export type Action = "build" | "confirm" | "discard" | "page";
 const browserDisplay = {
   scale: 2.1,
-  font: 68,
+  font: 40,
   baseline: 93,
   spacing: 80,
   columns: 13,
