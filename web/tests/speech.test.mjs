@@ -42,3 +42,49 @@ test("voice checks support and ignores stale callbacks after cancellation", asyn
   assert.equal(error, "MIC BLOCKED");
   delete globalThis.window;
 });
+
+test("late microphone permission after cancellation releases the stream without recording", async (t) => {
+  const { RecordedSpeech } = await import("../src/speech.ts");
+  const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  let grant,
+    stopped = false,
+    started = false;
+  const permission = new Promise((resolve) => {
+    grant = resolve;
+  });
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: () => permission },
+  });
+  globalThis.window = { isSecureContext: true };
+  window.MediaRecorder = globalThis.MediaRecorder = class {
+    static isTypeSupported() {
+      return true;
+    }
+    constructor() {
+      started = true;
+    }
+  };
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.MediaRecorder;
+    if (original) Object.defineProperty(navigator, "mediaDevices", original);
+    else delete navigator.mediaDevices;
+  });
+  const voice = new RecordedSpeech("test-only");
+  voice.start(assert.fail, assert.fail);
+  voice.cancel();
+  grant({
+    getTracks: () => [
+      {
+        stop() {
+          stopped = true;
+        },
+      },
+    ],
+  });
+  await permission;
+  assert.equal(stopped, true);
+  assert.equal(started, false);
+  assert.equal(await voice.stop(), "");
+});

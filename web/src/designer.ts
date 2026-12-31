@@ -1,6 +1,10 @@
 import * as T from "three";
-import { makeBot } from "./panel-art.ts";
-import { BrowserSpeech, type SpeechProvider } from "./speech.ts";
+import { makeBot, type Action } from "./panel-art.ts";
+import {
+  BrowserSpeech,
+  RecordedSpeech,
+  type SpeechProvider,
+} from "./speech.ts";
 const $ = <E extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as E;
 const secure = window.isSecureContext;
@@ -25,6 +29,12 @@ type Snapshot = {
   taskId?: string;
 };
 type Source = XRInputSource | number | "keyboard";
+const focusActions = new Map<string, Action>([
+  ["run", "build"],
+  ["confirm", "confirm"],
+  ["discard", "discard"],
+  ["page", "page"],
+]);
 const V = T.Vector3;
 export class Designer {
   private bot = makeBot();
@@ -38,7 +48,15 @@ export class Designer {
   private changed = 0;
   private xr = false;
   private placed = false;
-  private hover = false;
+  private hover?: Action;
+  private pressed?: Action;
+  private prompt = "";
+  private pages: string[][] = [];
+  private page = 0;
+  private generation = 0;
+  private transcribing = false;
+  private browserSpeech = new BrowserSpeech();
+  private speech: SpeechProvider = this.browserSpeech;
   private held?: Source;
   private drag?: { source: Source; distance: number; offset: T.Vector3 };
   private captured = new Set<XRInputSource>();
@@ -52,7 +70,6 @@ export class Designer {
   constructor(
     scene: T.Scene,
     private camera: T.PerspectiveCamera,
-    private speech: SpeechProvider = new BrowserSpeech(),
   ) {
     scene.add(this.bot.root);
     this.layout();
@@ -77,7 +94,7 @@ export class Designer {
         e.stopImmediatePropagation();
         canvas.setPointerCapture(e.pointerId);
         if (this.held !== undefined || this.drag) return;
-        if (hit.build) this.press(e.pointerId);
+        if (hit.action) this.press(e.pointerId, hit.action);
         else
           this.drag = {
             source: e.pointerId,
@@ -102,12 +119,12 @@ export class Designer {
           );
           this.layout();
         }
-        this.hover = !!aim(e)?.build;
+        this.hover = aim(e)?.action;
         canvas.style.cursor = this.hover ? "pointer" : "";
       },
       true,
     );
-    canvas.addEventListener("pointerleave", () => (this.hover = false));
+    canvas.addEventListener("pointerleave", () => (this.hover = undefined));
     canvas.addEventListener("pointerup", (e) => this.release(e.pointerId));
     for (const event of ["pointercancel", "lostpointercapture"])
       canvas.addEventListener(event, (e) => {
@@ -122,6 +139,12 @@ export class Designer {
       true,
     );
     const run = $("run");
+    for (const action of ["confirm", "discard", "page"] as const) {
+      $(action).onclick = () => {
+        this.press("keyboard", action);
+        this.release("keyboard");
+      };
+    }
     run.onkeydown = (e) => {
       if ([" ", "Enter"].includes(e.key)) {
         e.preventDefault();
@@ -163,6 +186,10 @@ export class Designer {
         input.value = "";
         this.message = "";
         this.token = token;
+        this.speech =
+          res.headers.get("X-Rig-Voice") === "deepgram"
+            ? new RecordedSpeech(token)
+            : this.browserSpeech;
 
         this.access.close();
         this.invalidate();
@@ -209,69 +236,142 @@ export class Designer {
     this.access.querySelector("input")!.focus();
   }
   private invalidate() {
+    if (!this.token) this.speech = this.browserSpeech;
     $("owner").title = this.token ? "Lock designer" : "Unlock designer";
     $("owner").textContent = this.token ? "Lock" : "Unlock";
     $("quest-owner").textContent = this.token
       ? "Lock designer"
       : "Designer access";
   }
-  private press(source: Source) {
+  private review(prompt: string) {
+    this.prompt = prompt;
+    this.hover = undefined;
+    $("progress").textContent = prompt;
+    this.page = 0;
+    this.pages = [];
+    if (prompt) {
+      let line = "";
+      const lines: string[] = [];
+      for (const word of prompt.split(/\s+/)) {
+        if (line && line.length + word.length + 1 > 13) {
+          lines.push(line);
+          line = "";
+        }
+        if (line) line += " ";
+        for (const letter of word) {
+          if (line.length + letter.length > 13) {
+            lines.push(line);
+            line = "";
+          }
+          line += letter;
+        }
+      }
+      lines.push(line);
+      for (let i = 0; i < lines.length; i += 4)
+        this.pages.push(lines.slice(i, i + 4));
+    }
+    const focused = document.activeElement?.id;
+    this.bot.review(!!prompt);
+    $("run").hidden = !!prompt;
+    $("confirm").hidden = $("discard").hidden = !prompt;
+    $("page").hidden = this.pages.length < 2;
+    if (focused === "run" && prompt) $("confirm").focus();
+    if (!prompt && ["confirm", "discard", "page"].includes(focused || ""))
+      $("run").focus();
+  }
+  private press(source: Source, action: Action = "build") {
     if (
       this.held !== undefined ||
       this.drag ||
       this.pending ||
+      this.transcribing ||
       this.busy ||
       this.snapshot.status === "offline"
     )
       return;
+    if (this.prompt ? action === "build" : action !== "build") return;
     this.message = "";
-    if (!this.speech.available()) {
-      this.message = "VOICE UNAVAILABLE";
-      return;
-    }
     if (!this.token) {
       this.owner();
       return;
     }
+    if (action === "build" && !this.speech.available()) {
+      this.message = "VOICE UNAVAILABLE";
+      return;
+    }
     this.held = source;
-    this.listening = performance.now();
-    this.speech.start((error) => {
-      this.message = error;
-      this.listening = 0;
-    });
+    this.pressed = action;
+    if (action !== "build") return;
+    this.speech.start(
+      (error) => {
+        this.message = error;
+        this.listening = 0;
+        this.held = undefined;
+        this.pressed = undefined;
+        if (error === "UNLOCK FIRST") {
+          this.token = "";
+          this.invalidate();
+        }
+      },
+      () => {
+        this.listening = performance.now();
+      },
+    );
   }
   cancel() {
+    this.generation++;
     this.drag = undefined;
     this.held = undefined;
+    this.pressed = undefined;
     this.touching = undefined;
     this.listening = 0;
+    this.transcribing = false;
     this.speech.cancel();
+    if (this.prompt) this.review("");
   }
   private release(source: Source) {
     if (this.drag?.source === source) this.drag = undefined;
     if (this.held !== source) return;
+    const action = this.pressed;
     this.held = undefined;
-    if (!this.listening) return;
+    this.pressed = undefined;
+    if (action === "page") {
+      this.page = (this.page + 1) % this.pages.length;
+      return;
+    }
+    if (action === "confirm" || action === "discard") {
+      const prompt = this.prompt;
+      this.review("");
+      if (action === "confirm" && prompt) void this.submit(prompt);
+      return;
+    }
+    if (!this.listening) {
+      this.speech.cancel();
+      this.message = "HOLD AGAIN";
+      return;
+    }
     this.listening = 0;
-    void this.submit();
+    void this.transcribe();
   }
-  private async submit() {
-    this.pending = true;
+  private async transcribe() {
+    const generation = ++this.generation;
+    this.transcribing = true;
     try {
       const prompt = (await this.speech.stop()).trim();
-      if (
-        !prompt ||
-        this.busy ||
-        !this.token ||
-        this.snapshot.status === "offline"
-      ) {
-        this.message ||= "NO SPEECH";
-        return;
-      }
-      if (new TextEncoder().encode(prompt).length > 4096) {
+      if (generation !== this.generation) return;
+      if (!prompt) this.message ||= "NO SPEECH";
+      else if (new TextEncoder().encode(prompt).length > 4096)
         this.message = "BRIEF TOO LONG";
-        return;
-      }
+      else this.review(prompt);
+    } catch {
+      if (generation === this.generation) this.message = "VOICE ERROR";
+    } finally {
+      if (generation === this.generation) this.transcribing = false;
+    }
+  }
+  private async submit(prompt: string) {
+    this.pending = true;
+    try {
       const res = await this.request(
         "/api/tasks",
         this.token,
@@ -292,9 +392,16 @@ export class Designer {
   update(s: Snapshot) {
     if (s.taskId !== this.snapshot.taskId) this.history = [];
     if (s.status !== this.snapshot.status) this.changed = performance.now();
+    const previousRevision = this.snapshot.revision;
     this.snapshot = s;
     this.message = "";
-    if ((this.busy && !this.drag) || s.status === "offline") this.cancel();
+    if (
+      (this.busy && (!this.drag || this.prompt || this.transcribing)) ||
+      s.status === "offline" ||
+      ((this.prompt || this.transcribing || this.pressed === "build") &&
+        s.revision !== previousRevision)
+    )
+      this.cancel();
     const step =
       s.status === "running"
         ? labels[s.activity || ""] ||
@@ -360,43 +467,58 @@ export class Designer {
       .join(":");
     const action =
       this.message ||
-      (!this.speech.available() ? "VOICE UNAVAILABLE" : "HOLD TO TALK");
-    const lines = this.busy
+      (this.token && !this.speech.available()
+        ? "VOICE UNAVAILABLE"
+        : "HOLD TO TALK");
+    const lines = this.prompt
       ? [
-          ...this.history,
-          ...(s.draft && this.history.at(-1) !== "DRAFT " + s.draft
-            ? ["DRAFT " + s.draft]
-            : []),
-          time,
+          this.pages.length > 1
+            ? `TAP ${this.page + 1}/${this.pages.length}`
+            : "REVIEW",
+          ...this.pages[this.page],
         ]
-      : this.listening
-        ? [
-            "> LISTENING",
-            ["▂▄▆█▅▃▆▄▂", "▆▃▄▂▄▆█▅▃", "▄▆▃█▅▂▆▄▃"][Math.floor(ms / 160) % 3],
-            time,
-            "RELEASE TO SEND",
-          ]
-        : this.pending
-          ? ["SENDING…"]
-          : s.status === "offline"
-            ? ["RECONNECTING"]
-            : [
-                labels[s.status],
-                s.status === "failed" ? "RIG RESTORED" : rev,
-                "",
-                action,
-              ];
-    const progress = this.listening
-      ? "Listening. Release to send."
-      : lines.join(" ");
+      : this.transcribing
+        ? ["TRANSCRIBING…"]
+        : this.pressed === "build" && !this.listening
+          ? ["OPENING MIC…"]
+          : this.busy
+            ? [
+                ...this.history,
+                ...(s.draft && this.history.at(-1) !== "DRAFT " + s.draft
+                  ? ["DRAFT " + s.draft]
+                  : []),
+                time,
+              ]
+            : this.listening
+              ? [
+                  "> LISTENING",
+                  ["▂▄▆█▅▃▆▄▂", "▆▃▄▂▄▆█▅▃", "▄▆▃█▅▂▆▄▃"][
+                    Math.floor(ms / 160) % 3
+                  ],
+                  time,
+                  "RELEASE TO REVIEW",
+                ]
+              : this.pending
+                ? ["SENDING…"]
+                : s.status === "offline"
+                  ? ["RECONNECTING"]
+                  : [
+                      labels[s.status],
+                      s.status === "failed" ? "RIG RESTORED" : rev,
+                      "",
+                      action,
+                    ];
+    const progress =
+      this.prompt ||
+      (this.listening ? "Listening. Release to review." : lines.join(" "));
     if ($("progress").textContent !== progress)
       $("progress").textContent = progress;
     this.bot.animate(
       ms,
       lines,
-      this.hover || $("run") === document.activeElement,
-      this.held !== undefined,
-      this.busy,
+      this.hover || focusActions.get(document.activeElement?.id ?? ""),
+      this.pressed,
+      this.busy || this.transcribing || this.pending,
       s.status,
       ms - this.changed,
     );
@@ -405,18 +527,30 @@ export class Designer {
     this.cancel();
     this.xr = active;
     this.placed = false;
-    this.hover = false;
+    this.hover = undefined;
     this.down.clear();
     this.captured.clear();
     this.bot.cursor.visible = false;
     this.bot.root.visible = !active;
+  }
+  private key(x: number): Action | undefined {
+    if (!this.prompt) return "build";
+    if (Math.abs(x) < 5) return;
+    return x < 0 ? "confirm" : "discard";
   }
   private hit(ray: T.Ray) {
     this.bot.root.updateWorldMatrix(true, true);
     const rc = new T.Raycaster(ray.origin, ray.direction);
     const h = rc.intersectObject(this.bot.body)[0];
     if (!h) return;
-    return { point: h.point, build: h.object.parent === this.bot.cap };
+    const { cap, screen } = this.bot;
+    const action =
+      h.object === screen && this.pages.length > 1
+        ? ("page" as const)
+        : h.object.parent === cap || h.object.parent?.parent === cap
+          ? this.key(cap.worldToLocal(h.point.clone()).x)
+          : undefined;
+    return { point: h.point, action };
   }
   frame(
     f: XRFrame,
@@ -442,7 +576,7 @@ export class Designer {
       this.placed = true;
     }
     cursor.visible = false;
-    this.hover = false;
+    this.hover = undefined;
     const used = new Set<XRInputSource>(),
       sources = Array.from(f.session.inputSources);
     for (const s of this.down)
@@ -475,12 +609,23 @@ export class Designer {
       );
       const was = this.down.has(s);
       const tip = index && cap.worldToLocal(index.clone());
+      const screenTip =
+        index &&
+        this.pages.length > 1 &&
+        this.bot.screen.worldToLocal(index.clone());
+      const pageTouch =
+        screenTip &&
+        Math.abs(screenTip.x) < 57 &&
+        Math.abs(screenTip.y) < 43 &&
+        screenTip.z > -20 &&
+        screenTip.z < (this.touching === s ? 35 : 8);
       const touch =
-        tip &&
-        Math.abs(tip.x) < 86 &&
-        Math.abs(tip.y) < 48 &&
-        tip.z > (this.touching === s ? -60 : 15) &&
-        tip.z < (this.touching === s ? 70 : 40);
+        pageTouch ||
+        (tip &&
+          Math.abs(tip.x) < 86 &&
+          Math.abs(tip.y) < 48 &&
+          tip.z > (this.touching === s ? -60 : 15) &&
+          tip.z < (this.touching === s ? 70 : 40));
       const pressed =
         this.touching === s
           ? touch
@@ -505,17 +650,22 @@ export class Designer {
           continue;
         }
       }
-      const hit = touch ? { build: true, point: index! } : this.hit(ray);
+      const hit = touch
+        ? {
+            action: pageTouch ? ("page" as const) : this.key(tip!.x),
+            point: index!,
+          }
+        : this.hit(ray);
       if (!hit) continue;
       cursor.visible = true;
       cursor.position.copy(root.worldToLocal(hit.point.clone()));
-      this.hover ||= hit.build;
+      this.hover ||= hit.action;
       if (!pressed) continue;
       used.add(s);
       if (was || this.drag || this.held !== undefined) continue;
       this.captured.add(s);
-      if (hit.build) {
-        this.press(s);
+      if (hit.action) {
+        this.press(s, hit.action);
         if (touch && this.held === s) this.touching = s;
       } else
         this.drag = {

@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+export type Action = "build" | "confirm" | "discard" | "page";
 export function makeBot() {
   const root = new T.Group(),
     body = new T.Group(),
@@ -147,8 +148,36 @@ export function makeBot() {
     0,
     35,
   );
+  const buildParts = [...cap.children];
+  function reviewKey(x: number, color: number, check: boolean) {
+    const key = new T.Group();
+    key.position.x = x;
+    const material = paint(color);
+    box(key, material, 0, 0, 14, 78, 88, 41, 14);
+    const stroke = (x: number, y: number, length: number, angle: number) => {
+      box(key, ink, x, y, 35, length, 8, 4, 2).rotation.z = angle;
+    };
+    if (check) {
+      stroke(-12, -6, 23, -Math.PI / 4);
+      stroke(7, 2, 43, Math.PI / 4);
+    } else {
+      stroke(0, 0, 49, Math.PI / 4);
+      stroke(0, 0, 49, -Math.PI / 4);
+    }
+    return { key, material, color };
+  }
+  const confirm = reviewKey(-44, 0x61edbe, true),
+    discard = reviewKey(44, 0xff796b, false);
+  let reviewing = false;
+  function review(active: boolean) {
+    if (active === reviewing) return;
+    reviewing = active;
+    cap.clear();
+    if (active) cap.add(confirm.key, discard.key);
+    else cap.add(...buildParts);
+  }
   const { ctx, map } = canvas(576, 432);
-  part(
+  const screen = part(
     head,
     new T.PlaneGeometry(114, 85),
     new T.MeshBasicMaterial({ map, toneMapped: false }),
@@ -189,12 +218,13 @@ export function makeBot() {
   function animate(
     ms: number,
     lines: string[],
-    hover: boolean,
-    held: boolean,
+    hover: Action | undefined,
+    pressed: Action | undefined,
     busy: boolean,
     result: string,
     age: number,
   ) {
+    const held = pressed === "build";
     const dt = Math.min(0.05, (ms - previous) / 1000);
     previous = ms;
     const t = ms / 1000;
@@ -209,13 +239,32 @@ export function makeBot() {
     head.rotation.z = result === "failed" ? -0.13 : 0.095;
     head.position.y = 54 - press * 5;
     cap.position.z = 20 - press * 14;
+    if (reviewing) {
+      for (const action of ["confirm", "discard"] as const) {
+        const { key, material, color } =
+          action === "confirm" ? confirm : discard;
+        key.position.z = T.MathUtils.damp(
+          key.position.z,
+          pressed === action ? -12 : 0,
+          32,
+          dt,
+        );
+        material.color
+          .setHex(color)
+          .multiplyScalar(
+            pressed === action ? 0.65 : hover === action ? 1.35 : 1,
+          );
+      }
+    }
     mint.color.setHex(
       held ? 0x33c69b : hover ? 0xa2ffe3 : busy ? 0x76ad9e : 0x61edbe,
     );
     eye.scale.y = !reduced && t % 4.6 < 0.11 ? 0.09 : 1;
     eye.position.x = busy ? 9 : 0;
     eye.position.y = held || hover ? -11 : -3;
-    const content = lines.join("\n") + (reduced || ms % 1000 < 600 ? " ▮" : "");
+    const content =
+      lines.join("\n") +
+      (!reviewing && (reduced || ms % 1000 < 600) ? " ▮" : "");
     if (content === last) return;
     last = content;
     ctx.fillStyle = "#121516";
@@ -228,5 +277,5 @@ export function makeBot() {
       .forEach((line, i) => ctx.fillText(line, 12, 93 + i * 80, 552));
     map.needsUpdate = true;
   }
-  return { root, body, cap, cursor, animate };
+  return { root, body, cap, screen, cursor, animate, review };
 }

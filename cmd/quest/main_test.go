@@ -29,7 +29,7 @@ func TestViewer(t *testing.T) {
 	}{
 		{host, "GET", "/", 204}, {host, "GET", "/assets/app.js", 204}, {host, "GET", "/ws", 204},
 		{host, "GET", "/api/rig", 204}, {host, "PUT", "/api/placement", 204},
-		{host, "POST", "/api/tasks", 204}, {host, "POST", "/api/owner/check", 204}, {host, "GET", "/api/tasks/example", 404},
+		{host, "POST", "/api/transcribe", 204}, {host, "POST", "/api/tasks", 204}, {host, "POST", "/api/owner/check", 204}, {host, "GET", "/api/tasks/example", 404},
 		{"example.org", "GET", "/", 421},
 	} {
 		req := httptest.NewRequest(tc.method, "https://"+tc.host+tc.path, nil)

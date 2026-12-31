@@ -1,6 +1,6 @@
 export interface SpeechProvider {
   available(): boolean;
-  start(onError: (message: string) => void): void;
+  start(onError: (message: string) => void, ready: () => void): void;
   stop(): Promise<string>;
   cancel(): void;
 }
@@ -36,7 +36,7 @@ export class BrowserSpeech implements SpeechProvider {
   available() {
     return !!this.engine && window.isSecureContext;
   }
-  start(onError: (message: string) => void) {
+  start(onError: (message: string) => void, ready = () => {}) {
     this.cancel();
     if (!this.engine || !this.available()) return onError("VOICE UNAVAILABLE");
     const rec = new this.engine();
@@ -73,6 +73,7 @@ export class BrowserSpeech implements SpeechProvider {
     rec.onend = () => finish();
     try {
       rec.start();
+      ready();
     } catch {
       finish(true);
       onError("VOICE ERROR");
@@ -98,5 +99,138 @@ export class BrowserSpeech implements SpeechProvider {
     if (!s) return;
     s.finish(true);
     s.rec.abort();
+  }
+}
+
+const formats = [
+  "audio/webm;codecs=opus",
+  "audio/webm",
+  "audio/ogg;codecs=opus",
+  "audio/mp4",
+];
+const maxRecording = 32_000_000;
+type Recording = {
+  controller: AbortController;
+  recorder?: MediaRecorder;
+  chunks: Blob[];
+  resolve?: (audio?: Blob) => void;
+  error: (message: string) => void;
+};
+
+export class RecordedSpeech implements SpeechProvider {
+  private session?: Recording;
+  private format =
+    window.MediaRecorder &&
+    formats.find((f) => MediaRecorder.isTypeSupported(f));
+  constructor(private token: string) {}
+  available() {
+    return !!(
+      window.isSecureContext &&
+      this.format &&
+      navigator.mediaDevices?.getUserMedia
+    );
+  }
+  start(error: Recording["error"], ready: () => void) {
+    this.cancel();
+    if (!this.available()) return error("VOICE UNAVAILABLE");
+    const s: Recording = {
+      controller: new AbortController(),
+      chunks: [],
+      error,
+    };
+    this.session = s;
+    const fail = (message: string) => {
+      if (this.session !== s) return;
+      this.cancel();
+      error(message);
+    };
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      (stream) => {
+        const stopTracks = () => stream.getTracks().forEach((t) => t.stop());
+        if (this.session !== s) return stopTracks();
+        try {
+          const rec = (s.recorder = new MediaRecorder(stream, {
+            mimeType: this.format,
+          }));
+          let size = 0;
+          rec.ondataavailable = (e) => {
+            if (this.session !== s) return;
+            size += e.data.size;
+            if (size > maxRecording) return fail("AUDIO TOO LONG");
+            s.chunks.push(e.data);
+          };
+          rec.onerror = () => fail("VOICE ERROR");
+          rec.onstop = () => {
+            if (this.session !== s) return;
+            if (!s.resolve) return fail("MIC STOPPED");
+            s.resolve(new Blob(s.chunks, { type: this.format }));
+            s.chunks = [];
+          };
+          rec.start(500);
+          ready();
+        } catch {
+          stopTracks();
+          fail("VOICE ERROR");
+        }
+      },
+      (e) =>
+        fail(e.name === "NotAllowedError" ? "MIC BLOCKED" : "MIC UNAVAILABLE"),
+    );
+  }
+  async stop() {
+    const s = this.session;
+    if (!s) return "";
+    try {
+      const rec = s.recorder;
+      if (!rec) return "";
+      const audio = await new Promise<Blob | undefined>((resolve) => {
+        s.resolve = resolve;
+        rec.stop();
+        rec.stream.getTracks().forEach((t) => t.stop());
+      });
+      if (!audio?.size || this.session !== s) return "";
+      const result = await fetch("/api/transcribe", {
+        method: "POST",
+        body: audio,
+        redirect: "error",
+        headers: { Authorization: "Bearer " + this.token },
+        signal: AbortSignal.any([
+          s.controller.signal,
+          AbortSignal.timeout(145000),
+        ]),
+      });
+      if (this.session !== s) return "";
+      if (!result.ok) {
+        s.error(
+          result.status === 401
+            ? "UNLOCK FIRST"
+            : result.status === 413
+              ? "AUDIO TOO LONG"
+              : result.status === 503
+                ? "VOICE UNAVAILABLE"
+                : "TRANSCRIBE ERROR",
+        );
+        return "";
+      }
+      const data = await result.json();
+      return this.session === s ? data.transcript : "";
+    } catch {
+      if (this.session === s) s.error("CHECK NETWORK");
+      return "";
+    } finally {
+      if (this.session === s) this.cancel();
+    }
+  }
+  cancel() {
+    const s = this.session;
+    if (!s) return;
+    this.session = undefined;
+    s.controller.abort();
+    s.resolve?.();
+    const rec = s.recorder;
+    if (rec) {
+      if (rec.state !== "inactive") rec.stop();
+      rec.stream.getTracks().forEach((t) => t.stop());
+    }
   }
 }

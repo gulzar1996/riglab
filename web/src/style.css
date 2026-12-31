@@ -309,7 +309,10 @@ p {
     font-size: 7.5dvh;
   }
 }
-#run {
+#run,
+#confirm,
+#discard,
+#page {
   position: fixed;
   left: -1000px;
 }

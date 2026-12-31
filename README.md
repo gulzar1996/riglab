@@ -88,7 +88,17 @@ Drag the orange robot by its body to move it independently. Everyone sees the cu
 
 To edit, select **Unlock** in the browser before entering MR. Paste the owner token into the password field. For a default local setup on macOS, copy it with `pbcopy < data/owner-token` from the project directory. Keep this credential private. It grants the ability to launch Codex jobs. The panel checks it with POST /api/owner/check and keeps it in memory until you lock the panel or reload the page.
 
-Hold **BUILD**, speak your change and release to send. Use a mouse, touch, or focus BUILD and hold Space or Enter. In MR aim and hold the trigger, pinch or touch the key. Listening feedback stays local. Use HTTPS or localhost and allow microphone access. Browser speech recognition may send audio to the browser provider. Riglab receives only the final text through the owner task API. If voice is unavailable, submit from another browser or use the API below. No separate transcription key is required.
+Hold **BUILD**, wait for **LISTENING**, speak your change and release to transcribe. Review the text on the robot’s terminal. Tap the terminal to cycle through numbered pages. Select **✓** to submit the displayed prompt to Codex or **✕** to discard it and record again. Only the recording tab sees the transcript. Discarding a prompt does not undo the transcription charge.
+
+Use a mouse, touch, or focus BUILD and hold Space or Enter. Use Tab to move between review controls and Space or Enter to activate one. In MR aim and hold the trigger, pinch or touch the key. Use HTTPS or localhost and allow microphone access. If the permission dialog interrupts recording, hold BUILD again. You can also submit through the owner API below.
+
+On a local server, browser speech recognition may send audio to the browser provider. On a Sprite, the browser records audio in memory and uploads it on release to the owner-only POST /api/transcribe endpoint. Riglab sends the recording to Deepgram through the Fly connector and returns only `{"transcript":"…"}`. Riglab does not save recordings or send them or transcripts over the public WebSocket.
+
+### Sprite voice setup
+
+In the Fly dashboard, grant your Riglab Sprite access to the [Deepgram connector](https://fly.io/sprites/ecosystem/). Check access with `fly sprites connectors find deepgram -o "${FLY_ORG:-personal}" -s "${SPRITE_NAME:-byo-gaming-rig}"`. The Sprite launch script sets `RIG_SPRITE=1`, which enables gateway discovery through `sprite-env`. Fly supplies credentials. Keep the Deepgram key in the connector.
+
+Each release sends one [prerecorded transcription request](https://developers.deepgram.com/docs/pre-recorded-audio) using English Nova-3 with smart formatting. The endpoint accepts raw WebM, Ogg or MP4 audio up to 32 MB and waits up to 120 seconds for the gateway. Short prompts work best. Empty transcripts and prompts over 4,096 UTF-8 bytes require a new recording.
 
 ## Live design API
 

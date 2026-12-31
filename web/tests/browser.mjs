@@ -32,12 +32,17 @@ echo '{"type":"turn.completed"}'
 );
 const b = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || "chrome",
-  args: ["--enable-unsafe-swiftshader"],
+  args: [
+    "--enable-unsafe-swiftshader",
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+  ],
 });
 const server = spawn("../bin/rig", [], {
   env: {
     ...process.env,
     RIG_DATA: dir,
+    RIG_SPRITE: "0",
     RIG_ADDR: addr,
     RIG_OWNER_TOKEN: "test-only",
     TMPDIR: dir,
@@ -126,6 +131,56 @@ window.SpeechRecognition=class {
   await p.evaluate(() => window.dispatchEvent(new Event("blur")));
   await p.keyboard.up("Space");
   assert.equal(await p.evaluate(() => window.recording), false);
+  let tasks = 0,
+    uploads = 0;
+  p.on("request", (r) => {
+    if (r.url() === base + "/api/tasks") tasks++;
+  });
+  await p.click("#owner");
+  await p.route("**/api/owner/check", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "X-Rig-Voice": "deepgram" },
+    });
+  });
+  const longPrompt =
+    "Change to a flight stick with two red triggers and a comfortable black grip.";
+  await p.route("**/api/transcribe", async (route) => {
+    uploads++;
+    const req = route.request();
+    assert.match(req.headers()["content-type"], /^audio\/webm/);
+    assert.equal(req.headers().authorization, "Bearer test-only");
+    assert.ok(req.postDataBuffer().length > 0);
+    await route.fulfill({ json: { transcript: longPrompt } });
+  });
+  async function unlock() {
+    await p.click("#owner");
+    await p.fill("#unlock input", "test-only");
+    await p.click("#unlock button");
+    await p.waitForSelector("#owner[title='Lock designer']");
+  }
+  await unlock();
+  await p.locator("#run").focus();
+  await p.keyboard.down("Space");
+  await p.waitForFunction(() =>
+    document.querySelector("#progress").textContent.includes("Listening"),
+  );
+  await p.waitForTimeout(700);
+  assert.equal(uploads, 0);
+  await p.keyboard.up("Space");
+  await p.waitForFunction(
+    (text) => document.querySelector("#progress").textContent === text,
+    longPrompt,
+  );
+  assert.equal(uploads, 1);
+  await p.locator("#page").press("Enter");
+  await p.locator("#discard").press("Enter");
+  await p.waitForSelector("#run:not([hidden])", { state: "attached" });
+  assert.equal(tasks, 0);
+  await p.click("#owner");
+  await p.unroute("**/api/owner/check");
+  await unlock();
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(
@@ -208,10 +263,31 @@ window.SpeechRecognition=class {
   await point(0.29, 0, 0);
   await point(0.27, -0.19, 1);
   await p.waitForFunction(() => window.recording);
+  await point(0.27, -0.19, 0);
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#progress").textContent ===
+      "Change to a flight stick",
+  );
+  assert.equal(tasks, 0);
+  await point(0.31, -0.19, 1);
+  await point(0.31, -0.19, 0);
+  assert.equal(tasks, 0);
+  assert.equal(await p.locator("#run").getAttribute("hidden"), null);
+  await point(0.27, -0.19, 1);
+  await point(0.27, -0.19, 0);
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#progress").textContent ===
+      "Change to a flight stick",
+  );
+  assert.equal(tasks, 0);
   const taskResponse = p.waitForResponse(
     (r) => r.url() === base + "/api/tasks",
   );
-  await point(0.27, -0.19, 0);
+  await point(0.235, -0.19, 1);
+  await point(0.235, -0.19, 0);
+  assert.equal(tasks, 1);
   const task = await taskResponse;
   assert.equal(task.status(), 202);
   assert.equal(

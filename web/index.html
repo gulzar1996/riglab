@@ -126,6 +126,9 @@
       </div>
     </footer>
     <button id="run" aria-label="Hold BUILD to speak"></button
+    ><button id="confirm" hidden>Confirm build</button
+    ><button id="discard" hidden>Discard prompt</button
+    ><button id="page" hidden>Next prompt page</button
     ><span id="progress" role="status"></span>
     <dialog id="access">
       <form method="dialog"><button aria-label="Close">×</button></form>
@@ -156,10 +159,12 @@
       <p id="support"></p>
       <h3>Rig designer</h3>
       <p>
-        Unlock before entering MR. Hold BUILD and speak, then release to send.
-        Aim and pinch, use the trigger, or touch the key. Drag the robot by its
-        body. Voice requires browser speech recognition and may use your
-        browser's online service. If unavailable, use the owner task API.
+        Unlock before entering MR. Hold BUILD and speak, then release to review.
+        Choose ✓ to build or ✕ to discard. Tap the terminal to advance long
+        prompts. Aim and pinch, use the trigger, or touch the key. Drag the
+        robot by its body. On a Sprite, recordings go to Deepgram for
+        transcription. Local servers use browser speech recognition, which may
+        use an online service. If unavailable, use the owner task API.
       </p>
       <h3>In mixed reality</h3>
       <p>

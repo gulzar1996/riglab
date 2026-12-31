@@ -51,6 +51,7 @@ type server struct {
 	stopping        bool
 	jobs            sync.WaitGroup
 	shutdown        context.Context
+	gateway         func(context.Context) string
 }
 
 func id() string {
@@ -74,6 +75,9 @@ func openServer(dir, token string) (*server, error) {
 }
 func openSeed(dir, token string, seed []byte) (*server, error) {
 	s := &server{shutdown: context.Background(), dir: dir, token: token, cli: "codex", timeout: 10 * time.Minute, clients: make(map[chan []byte]bool)}
+	if os.Getenv("RIG_SPRITE") == "1" {
+		s.gateway = deepgramGateway
+	}
 	for _, sub := range []string{"placements", "tasks", "revisions", "workspace"} {
 		if err := os.MkdirAll(s.path(sub), 0700); err != nil {
 			return nil, err
@@ -163,7 +167,11 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/placement", s.placement)
 	mux.HandleFunc("PUT /api/placement", s.placement)
 	mux.HandleFunc("DELETE /api/placement", s.placement)
+	mux.HandleFunc("POST /api/transcribe", s.owner(s.transcribe))
 	mux.HandleFunc("POST /api/owner/check", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		if s.gateway != nil {
+			w.Header().Set("X-Rig-Voice", "deepgram")
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /api/tasks", s.owner(s.start))
