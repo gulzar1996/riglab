@@ -96,6 +96,8 @@ function thumbnail(
 
 export class Library {
   settings = false;
+  private browsing = false;
+  private container = document.getElementById("library")!;
   private confirm = false;
   private sending = false;
   private page = 0;
@@ -240,6 +242,8 @@ export class Library {
       active = state?.controllers.find((c) =>
         c.versions.includes(state.revision),
       );
+    const toolbar = !this.settings && !this.confirm;
+    this.container.classList.toggle("compact", toolbar && !this.browsing);
     const text = (
       label: string,
       x: number,
@@ -268,30 +272,49 @@ export class Library {
       this.actions.push({ label, x, y, w, h, run, disabled, selected });
       ctx.save();
       ctx.globalAlpha = disabled ? 0.38 : 1;
-      ctx.beginPath();
-      ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 5);
-      ctx.fillStyle =
-        hover === label ? "#515761" : selected ? "#363b43" : "#191c22";
-      ctx.fill();
-      ctx.strokeStyle = selected ? "white" : "#555962";
-      ctx.lineWidth = selected ? 1.8 : 0.8;
-      ctx.stroke();
+      const inline = toolbar && y < 50;
+      if (!inline || hover === label) {
+        ctx.beginPath();
+        ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 5);
+        ctx.fillStyle = inline
+          ? "#eee"
+          : hover === label
+            ? "#515761"
+            : selected
+              ? "#363b43"
+              : "#191c22";
+        ctx.fill();
+        if (!inline) {
+          ctx.strokeStyle = selected ? "white" : "#555962";
+          ctx.lineWidth = selected ? 1.8 : 0.8;
+          ctx.stroke();
+        }
+      }
       if (icon) {
         ctx.translate(x + w / 2 - 10, y + h / 2 - 10);
         ctx.scale(0.84, 0.84);
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = inline ? 1.6 : 1.8;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
-        ctx.strokeStyle = label === "Delete controller" ? "#ffa482" : "white";
+        ctx.strokeStyle = inline ? "#111" : "white";
         ctx.stroke(new Path2D(icon));
       }
       ctx.restore();
     };
     ctx.save();
-    ctx.fillStyle = "#101216f5";
-    ctx.beginPath();
-    ctx.roundRect(0, 0, 360, 140, 12);
-    ctx.fill();
+    if (toolbar) {
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.roundRect(0, 0, 360, 52, 10);
+      ctx.fill();
+    }
+    if (!toolbar || this.browsing) {
+      ctx.fillStyle = "#101216f5";
+      ctx.beginPath();
+      const top = toolbar ? 52 : 0;
+      ctx.roundRect(0, top, 360, 140 - top, 12);
+      ctx.fill();
+    }
     if (this.confirm && active) {
       const question = "Delete " + active.name + "?";
       const detail =
@@ -313,6 +336,7 @@ export class Library {
       text("Delete", 266, 104, 15, 140, "#ff986e");
     } else {
       action(this.settings ? "Controllers" : "Settings", 310, 5, 45, 43, () => {
+        this.browsing = false;
         this.settings = !this.settings;
         this.redraw();
       });
@@ -323,9 +347,11 @@ export class Library {
           i = versions.indexOf(state?.revision ?? 0);
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
+        const canDelete = active && !active.protected;
+        const nextX = canDelete ? 220 : 264;
         action(
           "Previous version",
-          5,
+          2,
           5,
           42,
           43,
@@ -334,14 +360,14 @@ export class Library {
         );
         action(
           "Next version",
-          218,
+          nextX,
           5,
           42,
           43,
           () => step(1),
           this.busy || versions.length < 2,
         );
-        if (active && !active.protected)
+        if (canDelete)
           action(
             "Delete controller",
             264,
@@ -349,88 +375,157 @@ export class Library {
             43,
             43,
             () => {
+              this.browsing = false;
               this.confirm = true;
               this.redraw();
             },
             this.busy,
           );
         const title = this.error || active?.name || "Controllers";
-        text(title, 132, 19, 14, 164);
+
         const subtitle =
           state?.status === "offline"
             ? "Offline"
             : this.busy
               ? "Updating…"
               : "V" + (i + 1) + " / " + versions.length;
-        text(subtitle, 132, 36, 10, 160, "#bbc1cb");
+        action(
+          "Browse controllers",
+          44,
+          5,
+          nextX - 44,
+          43,
+          () => {
+            this.browsing = !this.browsing;
+            this.redraw();
+          },
+          !active,
+          this.browsing,
+          "",
+        );
+        ctx.save();
+        ctx.font = '16px "Helvetica Neue", Arial, sans-serif';
+        ctx.letterSpacing = "-0.55px";
+        ctx.textBaseline = "middle";
+        const versionWidth = Math.min(64, ctx.measureText(subtitle).width);
+        const nameWidth = ctx.measureText(title).width;
+        const available = nextX - 44 - versionWidth - 38;
+        const scaleWidth = Math.min(
+          64,
+          4 * Math.floor((available - nameWidth) / 4),
+        );
+        const ticks = scaleWidth >= 28 ? scaleWidth / 4 : 0;
+        const scaleX = nextX - ticks * 4 - 4;
+        const titleWidth = Math.min(nameWidth, available - ticks * 4);
+        const start = 44 + (scaleX - 44 - titleWidth - versionWidth - 28) / 2;
+        ctx.fillStyle = "#111";
+        ctx.fillText(title, start, 27, titleWidth);
+        const caret = start + titleWidth + 8;
+        ctx.strokeStyle = "#555";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        const dy = this.browsing ? -2 : 2;
+        ctx.moveTo(caret - 3.5, 26 - dy);
+        ctx.lineTo(caret, 26 + dy);
+        ctx.lineTo(caret + 3.5, 26 - dy);
+        ctx.stroke();
+        ctx.fillText(subtitle, caret + 14, 27, versionWidth);
+        if (ticks) {
+          for (let t = 0; t <= ticks; t++) {
+            ctx.fillStyle = "#aaa";
+            ctx.fillRect(scaleX + 4 * t, 23, 0.9, 6);
+          }
+          if (i >= 0) {
+            const fraction =
+              versions.length === 1 ? 0.5 : i / (versions.length - 1);
+            ctx.fillStyle = "#111";
+            ctx.fillRect(
+              scaleX + Math.round(fraction * ticks) * 4 - 0.5,
+              21,
+              2,
+              10,
+            );
+          }
+        }
+        ctx.restore();
         document.getElementById("library-title")!.textContent =
           title + " " + subtitle;
-        const all = state?.controllers ?? [],
-          pages = Math.ceil(all.length / 4);
-        const entries = all.slice(4 * this.page, 4 * this.page + 4);
-        const edge = pages > 1 ? 42 : 6,
-          w = Math.min(105, (360 - 2 * edge) / entries.length);
-        if (pages > 1) {
-          for (const d of [-1, 1])
+        this.wanted = [];
+        if (this.browsing) {
+          const all = state?.controllers ?? [],
+            pages = Math.ceil(all.length / 4);
+          const entries = all.slice(4 * this.page, 4 * this.page + 4);
+          const edge = pages > 1 ? 42 : 6,
+            w = Math.min(105, (360 - 2 * edge) / entries.length);
+          if (pages > 1) {
+            for (const d of [-1, 1])
+              action(
+                d < 0 ? "Previous page" : "Next page",
+                d < 0 ? 3 : 317,
+                51,
+                40,
+                82,
+                () => {
+                  this.page = (this.page + d + pages) % pages;
+                  this.redraw();
+                },
+                false,
+                false,
+                icons[d < 0 ? "Previous version" : "Next version"],
+              );
+          }
+          entries.forEach((c, j) => {
+            const selected = c === active,
+              latest = c.versions.at(-1)!,
+              id = selected ? state!.revision : latest;
+            const x = 180 + (j - entries.length / 2) * w;
             action(
-              d < 0 ? "Previous page" : "Next page",
-              d < 0 ? 3 : 317,
+              c.name,
+              x,
               51,
-              40,
+              w,
               82,
               () => {
-                this.page = (this.page + d + pages) % pages;
-                this.redraw();
+                this.browsing = false;
+                if (latest !== state!.revision) void this.change(latest);
+                else this.redraw();
               },
-              false,
-              false,
-              icons[d < 0 ? "Previous version" : "Next version"],
+              this.busy,
+              selected,
+              "",
             );
+            this.wanted.push(id);
+            const image = this.images.get(id);
+            if (image) {
+              ctx.save();
+              ctx.translate(x + w / 2, 84);
+              ctx.scale(1, -1);
+              const scale = Math.min((w - 16) / image.width, 51 / image.height);
+              ctx.scale(scale, scale);
+              ctx.drawImage(image, -image.width / 2, -image.height / 2);
+              ctx.restore();
+            } else
+              text(
+                this.images.has(id) ? "—" : "···",
+                x + w / 2,
+                83,
+                15,
+                w - 10,
+              );
+            text(
+              c.name,
+              x + w / 2,
+              121,
+              10,
+              w - 10,
+              selected ? "white" : "#c3c6cd",
+            );
+          });
+          for (const id of this.images.keys())
+            if (this.images.size > 12 && !this.wanted.includes(id))
+              this.images.delete(id);
+          void this.load();
         }
-        this.wanted = [];
-        entries.forEach((c, j) => {
-          const selected = c === active,
-            latest = c.versions.at(-1)!,
-            id = selected ? state!.revision : latest;
-          const x = 180 + (j - entries.length / 2) * w;
-          action(
-            c.name,
-            x,
-            51,
-            w,
-            82,
-            () => {
-              if (latest !== state!.revision) void this.change(latest);
-            },
-            this.busy,
-            selected,
-            "",
-          );
-          this.wanted.push(id);
-          const image = this.images.get(id);
-          if (image) {
-            ctx.save();
-            ctx.translate(x + w / 2, 84);
-            ctx.scale(1, -1);
-            const scale = Math.min((w - 16) / image.width, 51 / image.height);
-            ctx.scale(scale, scale);
-            ctx.drawImage(image, -image.width / 2, -image.height / 2);
-            ctx.restore();
-          } else
-            text(this.images.has(id) ? "—" : "···", x + w / 2, 83, 15, w - 10);
-          text(
-            c.name,
-            x + w / 2,
-            121,
-            10,
-            w - 10,
-            selected ? "white" : "#c3c6cd",
-          );
-        });
-        for (const id of this.images.keys())
-          if (this.images.size > 12 && !this.wanted.includes(id))
-            this.images.delete(id);
-        void this.load();
       }
     }
     ctx.restore();

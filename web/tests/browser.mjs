@@ -80,6 +80,22 @@ window.SpeechRecognition=class {
   });
   await p.goto(base);
   await p.waitForSelector("#status.online");
+  const intro = await p.locator("main.ready").evaluate(async (main) => {
+    const animations = main.getAnimations({ subtree: true });
+    const timings = animations.map(({ effect }) => ({
+      target: effect.target.id || effect.target.tagName,
+      delay: effect.getComputedTiming().delay,
+      end: effect.getComputedTiming().endTime,
+    }));
+    await Promise.all(animations.map((animation) => animation.finished));
+    return timings;
+  });
+  assert.deepEqual(
+    intro.map((a) => a.target),
+    ["H1", "DIV", "view"],
+  );
+  assert.ok(intro[0].delay < intro[1].delay);
+  assert.ok(intro[1].end <= intro[2].delay);
   const slider = p.locator("#sensitivity");
   assert.ok(await slider.isHidden());
   assert.equal(
@@ -87,13 +103,46 @@ window.SpeechRecognition=class {
     0,
   );
   assert.ok(await p.getByRole("button", { name: "Next version" }).isDisabled());
-  await p.mouse.move(746, 400);
+  const bar = p.locator("#library");
+  const compact = await bar.boundingBox();
+  assert.ok(compact.height < compact.width / 6);
+  await p.getByRole("button", { name: "Browse controllers" }).click();
+  assert.ok((await bar.boundingBox()).height > compact.height * 2);
+  await p.getByRole("button", { name: "Apex GT" }).click();
+  assert.equal((await bar.boundingBox()).height, compact.height);
+  const heading = await p.getByRole("heading", { level: 1 }).boundingBox();
+  assert.ok(
+    heading.y + heading.height < (await p.locator(".poster").boundingBox()).y,
+  );
+  const waitForGauge = (opacity) =>
+    p.waitForFunction(
+      (expected) =>
+        getComputedStyle(document.querySelector("#gauge")).opacity === expected,
+      opacity,
+    );
+  await waitForGauge("0");
+  await p.mouse.move(715, 460);
   await p.mouse.down();
-  await p.mouse.move(722, 296, { steps: 5 });
+  await p.mouse.move(690, 325, { steps: 5 });
   await p.waitForFunction(
     () => parseInt(document.querySelector("#degrees").textContent) !== 0,
   );
+  await waitForGauge("1");
   await p.mouse.up();
+  await waitForGauge("0");
+  await p.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent("riglab-input", {
+        detail: {
+          connected: true,
+          raw: { model: "1", axes: [0.5, 0], buttons: [] },
+        },
+      }),
+    );
+  });
+  await waitForGauge("1");
+  await p.evaluate(() => window.dispatchEvent(new Event("riglab-stop")));
+  await waitForGauge("0");
   assert.equal(await p.locator("footer button").count(), 0);
   await p.mouse.wheel(0, -100);
   await p.mouse.dblclick(120, 400);
@@ -331,11 +380,11 @@ window.SpeechRecognition=class {
   );
 
   await p.waitForFunction(
-    () => document.querySelector("#version").textContent === "Draft 1",
+    () =>
+      document.querySelector("#draft:not([hidden])")?.textContent === "Draft 1",
   );
-  await p.waitForFunction(
-    () => document.querySelector("#version").textContent === "Revision 02",
-  );
+  await p.locator("#draft").waitFor({ state: "hidden" });
+  assert.ok(await p.locator("#name").isHidden());
   assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.textContent("#kind"), "Flight\nstick");
@@ -346,12 +395,16 @@ window.SpeechRecognition=class {
   await point(0.282, -0.37, 1);
   await point(0.282, -0.37, 0);
   assert.ok(await slider.isHidden());
+  await point(0.11, -0.37, 1);
+  await point(0.11, -0.37, 0);
   await point(0.078, -0.43, 1);
   await point(0.078, -0.43, 0);
   await p.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
   assert.equal(await p.textContent("#kind"), "Racing\nwheel");
+  await point(0.11, -0.49, 1);
+  await point(0.11, -0.49, 0);
   await point(0.182, -0.55, 1);
   await point(0.182, -0.55, 0);
   await p.waitForFunction(
@@ -421,10 +474,12 @@ window.SpeechRecognition=class {
   await peer.waitForSelector("#status.online");
   const select = async (page, name) =>
     page.getByRole("button", { name, exact: true }).click();
+  await select(p, "Browse controllers");
   await select(p, "Apex GT");
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
+  await select(peer, "Browse controllers");
   await select(peer, "Apex Flight");
   await select(p, "Delete controller");
   await select(p, "Cancel");
@@ -433,6 +488,7 @@ window.SpeechRecognition=class {
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex GT",
   );
+  await select(peer, "Browse controllers");
   assert.equal(await peer.locator('[aria-label="Apex Flight"]').count(), 0);
   await peer.close();
   assert.deepEqual(errors, []);

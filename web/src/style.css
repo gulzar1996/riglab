@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  --library-width: min(460px, 94vw, 49dvh);
   --edge: clamp(18px, 3vw, 64px);
   font:
     clamp(16px, 1.42vw, 26px)/1.1 "Helvetica Neue",
@@ -19,28 +20,28 @@ body {
 .poster {
   container-type: inline-size;
   position: absolute;
-  width: min(78vw, 116dvh);
+  width: min(68vw, 98dvh);
   left: 50%;
-  transform: translateX(-50%);
-  top: 9%;
+  transform: translate(-50%, 30%);
+  top: 35%;
   font-size: 0.88rem;
 }
-.caption {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 1.1% 1.3dvh;
+#draft {
+  position: absolute;
+  bottom: calc(100% + 1.3dvh);
+  left: 1%;
 }
 #kind {
   white-space: pre;
   text-align: center;
   text-transform: uppercase;
   font:
-    bold min(25cqw, 19dvh)/0.82 Arial,
+    bold min(25cqw, 16dvh)/0.82 Arial,
     sans-serif;
   letter-spacing: -0.05em;
 }
 #kind.long {
-  font-size: min(14cqw, 19dvh);
+  font-size: min(14cqw, 16dvh);
 }
 h2 {
   font:
@@ -50,17 +51,53 @@ h2 {
   margin: 0;
 }
 h1 {
+  position: absolute;
+  top: 5dvh;
+  width: 100%;
   margin: 0;
-  font: inherit;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
+  font-size: clamp(24px, min(6dvh, 7vw), 64px);
+  font-weight: 500;
+  letter-spacing: -0.06em;
 }
 #view {
   position: fixed;
   inset: 0;
   touch-action: none;
   cursor: grab;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 7dvh;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes preview-in {
+  from {
+    opacity: 0;
+  }
+  30%,
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quest) main:not(.ready) {
+    opacity: 0;
+  }
+  body:not(.quest) main.ready > * {
+    animation: reveal 700ms cubic-bezier(0.22, 0.65, 0.32, 1) backwards;
+  }
+  body:not(.quest) main.ready > .poster {
+    animation-delay: 160ms;
+  }
+  body:not(.quest) main.ready > #view {
+    animation: preview-in 700ms linear 860ms backwards;
+  }
 }
 #view:active {
   cursor: grabbing;
@@ -86,7 +123,6 @@ header {
   top: 1.4dvh;
   height: 44px;
 }
-.actions,
 #hint {
   position: absolute;
   left: 50%;
@@ -94,6 +130,9 @@ header {
   white-space: nowrap;
 }
 .actions {
+  position: absolute;
+  right: 0;
+  white-space: nowrap;
   gap: 0.8em;
 }
 button {
@@ -145,7 +184,7 @@ button svg {
   width: 0.8em;
 }
 #status {
-  margin-left: auto;
+  margin-right: auto;
   gap: 0.45em;
   font-size: 0.88rem;
 }
@@ -166,6 +205,18 @@ footer {
 }
 #gauge {
   gap: 0.45em;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+#gauge.active {
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #gauge,
+  #gauge.active {
+    transition-duration: 0s;
+  }
 }
 #degrees {
   font-weight: normal;
@@ -227,16 +278,7 @@ p {
 }
 @media (max-width: 750px) {
   .poster {
-    width: min(94vw, 116dvh);
-    top: 18%;
-  }
-  .caption {
-    margin-inline: 2%;
-  }
-  .actions {
-    left: auto;
-    right: 0;
-    transform: none;
+    width: min(82vw, 98dvh);
   }
   #status {
     position: absolute;
@@ -253,9 +295,6 @@ p {
 @media (max-height: 600px) {
   header {
     top: 0;
-  }
-  .poster {
-    top: max(45px, 15%);
   }
   footer {
     bottom: 0;
@@ -289,7 +328,7 @@ p {
   color: #ad3022;
 }
 body:not(.quest) #enter,
-.quest :is(main .poster, footer, #monitor, #help, #status) {
+.quest :is(main h1, main .poster, footer, #monitor, #help, #status) {
   display: none;
 }
 .quest header {
@@ -411,16 +450,29 @@ body:not(.quest) #quest-owner {
   left: 50%;
   bottom: 2dvh;
   transform: translateX(-50%);
-  width: min(460px, 94vw, 49dvh);
+  width: var(--library-width);
   aspect-ratio: 360/140;
   color: white;
   letter-spacing: 0;
   font: 14px system-ui;
 }
-#library-canvas {
-  display: block;
+@media (width > 900px) and (height > 650px) {
+  footer {
+    height: calc(var(--library-width) * 52 / 360);
+  }
+}
+#library.compact {
+  aspect-ratio: 360/52;
+  overflow: hidden;
+}
+#library-canvas,
+#library-buttons {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 360/140;
+}
+#library:not(.compact) #library-canvas {
   filter: drop-shadow(0 5px 9px #0002);
 }
 #library-buttons button {
@@ -434,6 +486,12 @@ body:not(.quest) #quest-owner {
   background: #ffffff14;
   outline: 1px solid white;
   outline-offset: -3px;
+}
+#library:has(#sensitivity-control[hidden])
+  #library-buttons
+  button:is(:hover:not(:disabled), :focus-visible) {
+  background: #0000000a;
+  outline-color: #888;
 }
 #library-buttons button:disabled {
   cursor: default;
@@ -555,12 +613,7 @@ body:not(.quest) #quest-owner {
   }
 }
 @media (max-width: 750px) and (orientation: portrait) {
-  .caption {
-    max-width: 34%;
-    flex-direction: column;
-    gap: 4px;
-  }
-  #kind {
-    margin-top: 7dvh;
+  .poster {
+    top: 47%;
   }
 }

@@ -4,7 +4,7 @@ A mixed reality controller workbench for Quest Browser. Start with the Apex GT r
 
 ## Controller library
 
-The bottom panel in web and MR shows one 3D thumbnail per controller name. Select a thumbnail for its newest version. The arrows beside the name cycle through that controller’s versions. The outer arrows beside the thumbnails browse more controllers. Select the gear for sensitivity and WASD, then the gamepad icon to return. In MR, touch the panel or aim and press the trigger.
+Select the controller name in the bottom bar on web or in MR to show one 3D thumbnail per controller name. Select a thumbnail for its newest version. The arrows beside the name cycle through that controller’s versions. The outer arrows beside the thumbnails browse more controllers. Select the gear for sensitivity and WASD, then the gamepad icon to return. In MR, touch the panel or aim and press the trigger.
 
 **Anyone with access can change the shared selection or delete a controller for everyone.** Confirming the trash button hides all versions of that name and selects the newest Apex GT. Apex GT is protected. Only owners can use BUILD. Editing an older version adds a new revision and keeps later designs. A different name creates another entry.
 

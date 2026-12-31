@@ -123,7 +123,22 @@ async function start() {
   light(4, 1, -2, 0xd4e6ff, 3.8);
   light(-3, 2, -3, 0xe3f0ff, 4.1);
   const root = new T.Group();
-  scene.add(root);
+  // Animate in screen axes without changing the rig's placement or the designer.
+  const entrance = new T.Group();
+  scene.add(entrance);
+  entrance.add(root);
+  let previewIn: Animation | undefined;
+  function updateEntrance() {
+    if (!previewIn) return;
+    const progress = desktop()
+      ? previewIn.effect?.getComputedTiming().progress
+      : null;
+    // Cubic ease-out, synchronized with the canvas fade.
+    const remaining = (1 - (progress ?? 1)) ** 3;
+    entrance.scale.x = 1 - 0.05 * remaining;
+    entrance.position.y = -span * 0.24 * remaining;
+    if (!remaining) previewIn = undefined;
+  }
   const handle = new T.Mesh(
     new T.CapsuleGeometry(0.006, 0.078, 8, 24).rotateZ(Math.PI / 2),
     new T.MeshBasicMaterial({ color: 0xcccccc }),
@@ -161,19 +176,19 @@ async function start() {
     const portrait = narrow && innerHeight > innerWidth && !short;
     // Leave room for the bottom panel and the handle beneath the model.
     const fill = portrait
-      ? 0.31
+      ? 0.27
       : short
-        ? 0.45
+        ? 0.38
         : innerWidth <= 900
-          ? 0.49
-          : 0.55;
+          ? 0.41
+          : 0.46;
     camera.position.set(
       0,
-      span * (portrait ? 0.085 : -0.135),
+      span * (portrait ? 0.42 : 0.16),
       span /
         (2 *
           Math.tan(Math.PI / 10) *
-          Math.min(fill, camera.aspect * (narrow ? 0.86 : 0.54)) *
+          Math.min(fill, camera.aspect * (narrow ? 0.74 : 0.46)) *
           zoom),
     );
     camera.quaternion.identity();
@@ -204,6 +219,7 @@ async function start() {
   });
   el("quest-owner").onclick = () => el("owner").click();
   function entered() {
+    updateEntrance();
     sender.connect((enabled) => sensitivity.setWASD(enabled), macHost);
     drag = undefined;
     designer.session(true);
@@ -295,9 +311,8 @@ async function start() {
         : s.model.type === "stick"
           ? "Roll"
           : "Steering";
-    el("version").textContent = s.draft
-      ? "Draft " + s.draft
-      : "Revision " + String(s.revision).padStart(2, "0");
+    el("draft").hidden = !s.draft;
+    el("draft").textContent = s.draft ? "Draft " + s.draft : "";
     hint.textContent =
       s.model.type === "wheel"
         ? "Drag the rim to steer"
@@ -353,8 +368,10 @@ async function start() {
       delay = Math.min(8000, delay * 2);
     };
   }
-  const dial = el("degrees"),
+  const gauge = el("gauge"),
+    dial = el("degrees"),
     needle = document.querySelector<HTMLElement>(".scale i")!;
+  let gaugeUntil = 0;
   function tick(dt: number) {
     if (!rig) return;
     if (pending && !xr.busy && !drag && !buttons.some((v) => v > 0.02)) {
@@ -392,7 +409,12 @@ async function start() {
     } else live.draw(applied);
     if (desktop()) {
       const value = Math.round(-angle) + "°";
-      if (dial.textContent !== value) {
+      const changed = dial.textContent !== value;
+      const now = performance.now();
+      if (changed || (drag === "steer" && !pressedControl && !mirror))
+        gaugeUntil = now + 600;
+      gauge.classList.toggle("active", now < gaugeUntil);
+      if (changed) {
         dial.textContent = value;
         needle.style.left = 50 - (48 * angle) / rig.design.limit + "%";
       }
@@ -401,6 +423,7 @@ async function start() {
   let last = 0;
   function animate(t: number) {
     if (desktop()) {
+      updateEntrance();
       designer.draw(t);
       tick(Math.min(0.05, (t - last) / 1000));
     }
@@ -553,6 +576,15 @@ async function start() {
   const initial = await response.json();
   await placementReady;
   apply({ ...initial, draft: 0 });
+  document.querySelector("main")!.classList.add("ready");
+  previewIn = el("view")
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation instanceof CSSAnimation &&
+        animation.animationName === "preview-in",
+    );
+  updateEntrance();
   connect();
   if (autoEnter && supported && !world.session) launch(true);
 }
@@ -560,5 +592,5 @@ start().catch((e) => {
   showPage();
   console.error(e);
   hint.textContent = "Unable to load rig. Check WebGL and reconnect.";
-  el("name").textContent = "Offline";
+  el("status").textContent = "Offline";
 });
