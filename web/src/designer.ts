@@ -469,8 +469,7 @@ export class Designer {
   }
   draw(ms: number) {
     if (!this.xr) this.layout();
-    const s = this.snapshot,
-      rev = "REVISION " + String(s.revision).padStart(2, "0");
+    const s = this.snapshot;
     const seconds = Math.max(
       0,
       Math.floor(
@@ -514,7 +513,7 @@ export class Designer {
                   ? ["RECONNECTING"]
                   : [
                       labels[s.status],
-                      s.status === "failed" ? "RIG RESTORED" : rev,
+                      s.status === "failed" ? "RIG RESTORED" : "",
                       "",
                       action,
                     ];

@@ -400,7 +400,10 @@ window.SpeechRecognition=class {
   );
   await p.locator("#draft").waitFor({ state: "hidden" });
   assert.ok(await p.locator("#name").isHidden());
-  assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
+  assert.match(
+    await p.textContent("#progress"),
+    /^BUILD COMPLETE\s+HOLD TO TALK$/,
+  );
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.textContent("#kind"), "Flight\nstick");
   assert.ok(
@@ -435,7 +438,7 @@ window.SpeechRecognition=class {
   assert.equal(await p.getAttribute("#owner", "aria-label"), "Access");
   await p
     .locator("#progress")
-    .filter({ hasText: "SYSTEM ONLINE REVISION 02" })
+    .filter({ hasText: /^SYSTEM ONLINE\s+HOLD TO TALK$/ })
     .waitFor({ state: "attached" });
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
