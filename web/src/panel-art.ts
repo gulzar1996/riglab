@@ -97,32 +97,12 @@ export function makeBot() {
   box(head, orange, 155, -3, 0, 140, 111, 34, 16);
   box(head, ink, 155, -3, 14, 126, 97, 14, 7);
   for (const sign of [-1, 1]) {
-    const arm = box(shell, orange, -37 + sign * 62, -49, 0, 28, 144, 28, 13);
-    arm.rotation.z = sign * 0.68;
-    part(
-      shell,
-      new T.SphereGeometry(13, 16, 10),
-      rust,
-      -34 + sign * 98,
-      -95,
-      0,
-    );
-    part(
-      shell,
-      new T.SphereGeometry(1, 20, 16).scale(17, 45, 24),
-      orange,
-      -34 + sign * 106,
-      -130,
-      10,
-    ).rotation.z = sign * 0.12;
-    part(
-      shell,
-      new T.SphereGeometry(1, 20, 16).scale(17, 27, 17),
-      orange,
-      -34 + sign * 99,
-      -146,
-      24,
-    );
+    const pivotX = cap.position.x + sign * 106;
+    const arm = box(shell, orange, pivotX - sign * 40, -48, 0, 28, 154, 28, 13);
+    arm.rotation.z = sign * Math.atan2(40, 50);
+    box(shell, orange, pivotX, -130, 0, 36, 98, 62, 16);
+    part(shell, disc(13, 5), rust, pivotX, -102, 31);
+    part(shell, disc(7, 4), gold, pivotX, -102, 34);
   }
   box(shell, black, -34, -136, 0, 202, 119, 53, 25);
   box(cap, mint, 0, 0, 14, 166, 88, 41, 17);
@@ -187,7 +167,7 @@ export function makeBot() {
   );
   // Batch fixed parts per material, keeping joints and animated pieces independent.
   for (const group of [shell, rotor]) {
-    for (const mat of [orange, rust]) {
+    for (const mat of [orange, rust, gold]) {
       const pieces = group.children.filter(
         (m): m is T.Mesh => m instanceof T.Mesh && m.material === mat,
       );
