@@ -62,6 +62,15 @@ try {
       `
 window.device=new IWER.XRDevice({...IWER.metaQuest3,userAgent:navigator.userAgent})
 device.installRuntime({forceInstall:true})
+window.SpeechRecognition=class {
+ start(){window.recording=true}
+ abort(){window.recording=false}
+ stop(){
+ window.recording=false
+ this.onresult({results:[{isFinal:true,0:{transcript:"Change to a flight stick"}}]})
+ this.onend()
+ }
+}
 `,
   });
   await p.goto(base);
@@ -83,10 +92,8 @@ device.installRuntime({forceInstall:true})
   await p.click("#plus");
   assert.equal(await p.textContent("#zoom"), "110%");
   await p.click("#reset");
-  await p.click("#fold");
-  await p.waitForSelector("#studio.small");
-  await p.click("#fold");
-  await p.fill("#brief", "Change to a flight stic");
+  assert.equal(await p.locator("#brief").count(), 0);
+
   await p.click("#owner");
   assert.ok((await p.innerText("#access")).includes("make sprite-copy-token"));
   await p.fill("#unlock input", "invalid");
@@ -99,6 +106,18 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(
     () => document.querySelector("#unlock input").value === "",
   );
+  await p.mouse.move(922, 545);
+  await p.mouse.down();
+  await p.waitForFunction(() => window.recording);
+  await p.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await p.mouse.up();
+  assert.equal(await p.evaluate(() => window.recording), false);
+  await p.locator("#run").focus();
+  await p.keyboard.down("Space");
+  await p.waitForFunction(() => window.recording);
+  await p.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await p.keyboard.up("Space");
+  assert.equal(await p.evaluate(() => window.recording), false);
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => document.querySelector("#enter").click());
   await p.waitForFunction(
@@ -153,7 +172,7 @@ device.installRuntime({forceInstall:true})
     hand.updateButtonValue("squeeze", 1);
   });
   await p.waitForTimeout(650);
-  // Move the panel 7 cm left, type the last letter and submit in MR.
+  // Drag the robot left and hold BUILD to speak in MR.
   async function point(x, y, trigger) {
     await p.evaluate(
       ([x, y, trigger]) => {
@@ -165,19 +184,15 @@ device.installRuntime({forceInstall:true})
     );
     await p.waitForTimeout(330);
   }
-  await point(0.35, -0.242, 1);
-  await point(0.28, -0.242, 1);
-  await point(0.28, -0.242, 0);
-  await point(0.23, -0.175, 1);
-  await point(0.23, -0.175, 0);
-  await point(0.347, -0.315, 1);
-  await point(0.347, -0.315, 0);
-  assert.equal(await p.inputValue("#brief"), "Change to a flight stick");
+  await point(0.36, 0, 1);
+  await point(0.29, 0, 1);
+  await point(0.29, 0, 0);
+  await point(0.27, -0.19, 1);
+  await p.waitForFunction(() => window.recording);
   const taskResponse = p.waitForResponse(
     (r) => r.url() === base + "/api/tasks",
   );
-  await point(0.363, -0.175, 1);
-  await point(0.363, -0.175, 0);
+  await point(0.27, -0.19, 0);
   const task = await taskResponse;
   assert.equal(task.status(), 202);
   assert.equal(
@@ -199,10 +214,7 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(
     () => document.querySelector("#version").textContent === "Revision 02",
   );
-  assert.match(
-    await p.textContent("#progress"),
-    /Design published Revision 02/,
-  );
+  assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.ok(
     await p.evaluate(() => device.activeSession === window.sessionBefore),
@@ -211,10 +223,7 @@ device.installRuntime({forceInstall:true})
   await p.evaluate(() => localStorage.removeItem("rig-pose"));
   await p.reload();
   await p.waitForSelector("#status.online");
-  assert.match(
-    await p.textContent("#progress"),
-    /Design published Revision 02/,
-  );
+  assert.match(await p.textContent("#progress"), /BUILD COMPLETE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
   await p.evaluate(() => document.querySelector("#enter").click());
@@ -256,7 +265,7 @@ device.installRuntime({forceInstall:true})
   await p.click("#dialog [aria-label=Close]");
   assert.deepEqual(errors, []);
   console.log(
-    "Passed panel drag, designer unlock, MR keyboard, submission, preview, XR placement, model swap, session continuity, reload and reset.",
+    "Passed robot drag, designer unlock, MR voice, submission, preview, XR placement, model swap, session continuity, reload and reset.",
   );
 } finally {
   server.kill();

@@ -32,9 +32,11 @@ type Rig struct {
 }
 type State struct {
 	Rig
-	TaskID string `json:"taskId,omitempty"`
-	Status string `json:"status"`
-	Draft  int    `json:"draft"`
+	TaskID    string `json:"taskId,omitempty"`
+	Status    string `json:"status"`
+	Draft     int    `json:"draft"`
+	StartedAt int64  `json:"startedAt,omitempty"`
+	Activity  string `json:"activity,omitempty"`
 }
 type server struct {
 	mu              sync.Mutex

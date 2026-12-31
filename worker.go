@@ -70,7 +70,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.active = true
-	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status}
+	s.state = State{Rig: s.published, TaskID: t.ID, Status: t.Status, StartedAt: time.Now().UnixMilli()}
 	s.sendLocked()
 	s.mu.Unlock()
 	s.jobs.Add(1)
@@ -81,6 +81,7 @@ func (s *server) stage(status string, draft []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Status = status
+	s.state.Activity = ""
 	if draft != nil {
 		s.state.Model = draft
 		s.state.Draft++
@@ -177,6 +178,31 @@ func codexDiagnostic(message string, args []string) string {
 	return ""
 }
 
+// Only fixed activity codes may leave the worker. Commands can contain the brief.
+func (s *server) activity(taskID, kind, command string) {
+	code := ""
+	switch kind {
+	case "file_change":
+		code = "editing"
+	case "command_execution":
+		code = "working"
+		for _, op := range []string{"cat current.json", "cat AGENTS.md", "cat rig.schema.json", "head current.json"} {
+			if strings.Contains(command, op) {
+				code = "reading"
+				break
+			}
+		}
+	default:
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.TaskID == taskID && s.state.Status == "running" && s.state.Activity != code {
+		s.state.Activity = code
+		s.sendLocked()
+	}
+}
+
 func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, error) {
 	dir, err := os.MkdirTemp(s.path("workspace"), "rig-")
 	if err != nil {
@@ -224,7 +250,11 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 		lastEvent, hint := "none", ""
 		for scan.Scan() {
 			var evt struct {
-				Type    string `json:"type"`
+				Type string `json:"type"`
+				Item struct {
+					Type    string `json:"type"`
+					Command string `json:"command"`
+				} `json:"item"`
 				Message string `json:"message"`
 				Error   struct {
 					Message string `json:"message"`
@@ -234,7 +264,11 @@ func (s *server) generate(ctx context.Context, taskID, prompt string) ([]byte, e
 				continue
 			}
 			switch evt.Type {
-			case "thread.started", "turn.started", "item.started", "item.completed":
+			case "thread.started", "turn.started":
+			case "item.started", "item.completed":
+				if evt.Type == "item.started" || evt.Item.Type == "file_change" {
+					s.activity(taskID, evt.Item.Type, evt.Item.Command)
+				}
 			case "error", "turn.failed":
 				failed = failed || evt.Type == "turn.failed"
 				if reason := codexDiagnostic(evt.Message+" "+evt.Error.Message, cmd.Args); reason != "" {

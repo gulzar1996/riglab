@@ -74,13 +74,13 @@ Ask the designer to “Add analog gas and brake pedals and bind two paddle shift
 - On desktop, drag the control, drag the bar, or drag empty space to orbit. Double-click to reset the view. Choose **Controls → Reset saved MR placement** to forget a misplaced rig.
 - Each browser stores its own [persistent anchor](https://developers.meta.com/vr/documentation/web/webxr-mixed-reality/) locally. If unavailable, the viewer uses its last saved position and orientation relative to the viewer. An HTTP-only cookie identifies its fallback on the server. Private mode, different origins and clearing browser data can break continuity. Desktop preview adjustments do not change headset placement.
 
-## Floating designer
+## Build Bot
 
-Drag the metallic panel by its background. Press the minus sign to minimize it and tap the face to reopen it. Small screens start minimized. Anyone can watch the current job and revision.
+Drag the orange robot by its body to move it independently. Everyone sees the current build state and validated drafts on its terminal.
 
 To edit, select **Unlock** in the browser before entering MR. Paste the owner token into the password field. For a default local setup on macOS, copy it with `pbcopy < data/owner-token` from the project directory. Keep this credential private. It grants the ability to launch Codex jobs. The panel checks it with POST /api/owner/check and keeps it in memory until you lock the panel or reload the page.
 
-Use **Run** or Return to submit a design brief. Shift+Return inserts a new line. In MR, aim and pull the trigger or pinch to select the prompt field and use the floating keyboard. To move the designer independently, aim at the gray bar below the panel or keyboard, hold the trigger or pinch, then drag and release. You can also drag the panel background. The panel starts to your right each session. The designer sends the prompt through POST /api/tasks and shows the shared state from /ws. It does not broadcast the input text.
+Hold **BUILD**, speak your change and release to send. Use a mouse, touch, or focus BUILD and hold Space or Enter. In MR aim and hold the trigger, pinch or touch the key. Listening feedback stays local. Use HTTPS or localhost and allow microphone access. Browser speech recognition may send audio to the browser provider. Riglab receives only the final text through the owner task API. If voice is unavailable, submit from another browser or use the API below. No separate transcription key is required.
 
 ## Live design API
 
@@ -100,7 +100,7 @@ A successful submission returns HTTP 202 and a taskId. A busy server returns 409
 curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/api/tasks/$TASK_ID"
 ```
 
-The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig always returns the last published revision and model. GET /health reports server availability.
+The same-origin read-only WebSocket at `/ws` sends a JSON snapshot immediately and on changes. A snapshot contains `revision`, `model`, `draft`, `status` and an optional `taskId`. Active jobs include `startedAt` in Unix milliseconds and may include a fixed `activity` code (reading, working or editing). A positive draft number indicates a temporary model for that job. States are idle, queued, running, validating, completed and failed. Slow clients receive the latest snapshot. Reconnecting picks up the active preview. GET /api/rig always returns the last published revision and model. GET /health reports server availability.
 
 Go runs [headless Codex](https://developers.openai.com/codex/noninteractive/) in a temporary workspace with a ten-minute timeout. Each valid change to draft.json can preview immediately. Only a successful turn and valid final.json can advance the revision. The server discards failed previews. Model swaps wait for release and preserve XR placement. See [model instructions](models/AGENTS.md) and [schema](models/rig.schema.json).
 

@@ -98,6 +98,9 @@ cat >/dev/null
 test -s AGENTS.md
 test -s rig.schema.json
 echo '{"type":"turn.started"}'
+echo '{"type":"item.started","item":{"type":"command_execution","command":"cat current.json # secret"}}'
+sleep 0.2
+echo '{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"secret"}]}}'
 sed 's/Apex GT/Updated/g' current.json > draft.json
 sleep 1
 ` + end + `
@@ -143,9 +146,16 @@ echo '{"type":"turn.completed"}'
 			json.Unmarshal([]byte(res), &job)
 			call(t, h, "POST", "/api/tasks", body, "owner", nil, 409)
 			call(t, h, "GET", "/api/tasks/"+job.ID, "", "", nil, 401)
+			seenReading := false
 			for {
 				v := readState()
+				if v.Activity == "reading" && v.StartedAt > 0 {
+					seenReading = true
+				}
 				if v.Draft > 0 {
+					if !seenReading {
+						t.Fatal("missing activity")
+					}
 					break
 				}
 				if v.Status == "failed" || v.Status == "completed" {

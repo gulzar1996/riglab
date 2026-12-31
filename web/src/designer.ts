@@ -1,136 +1,147 @@
 import * as T from "three";
-import {
-  paint,
-  keys,
-  handleY,
-  panelHeight,
-  type PanelState,
-} from "./panel-art.ts";
-
+import { makeBot } from "./panel-art.ts";
+import { BrowserSpeech, type SpeechProvider } from "./speech.ts";
 const $ = <E extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as E;
 const secure = window.isSecureContext;
 const labels: Record<string, string> = {
-  idle: "Ready",
-  queued: "Queued",
-  running: "Designing…",
-  validating: "Checking design…",
-  completed: "Design published",
-  failed: "Edit failed",
+  idle: "SYSTEM ONLINE",
+  queued: "QUEUED",
+  running: "CODEX ACTIVE",
+  reading: "READING DESIGN",
+  editing: "UPDATING RIG",
+  working: "WORKING",
+  validating: "VALIDATING",
+  completed: "BUILD COMPLETE",
+  failed: "BUILD FAILED",
+  offline: "RECONNECTING",
 };
-const busy = (state: string) =>
-  ["queued", "running", "validating"].includes(state);
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
+type Snapshot = {
+  status: string;
+  revision: number;
+  draft: number;
+  activity?: string;
+  startedAt?: number;
+  taskId?: string;
+};
+type Source = XRInputSource | number | "keyboard";
+const V = T.Vector3;
 export class Designer {
-  private studio = $("studio");
-  private brief = $<HTMLTextAreaElement>("brief");
+  private bot = makeBot();
   private access = $<HTMLDialogElement>("access");
-  private ctx = this.studio.querySelector("canvas")!.getContext("2d")!;
   private token = "";
-  private pending = false;
-  private stage = "";
-  private steps: string[] = [];
   private message = "";
-  private detail = "";
-  private folded = innerWidth < 960 || innerHeight < 600;
-  private fold = Number(this.folded);
-  private last = -Infinity;
-  private keyboard = false;
-  private shift = false;
-  private submitAfterUnlock = false;
-  private map = new T.CanvasTexture(document.createElement("canvas"));
-  private mesh = new T.Mesh(
-    new T.PlaneGeometry(0.32, panelHeight / 1000).translate(
-      0,
-      (320 - panelHeight) / 2000,
-      0,
-    ),
-    new T.MeshBasicMaterial({
-      map: this.map,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  private cursor = new T.Mesh(
-    new T.CircleGeometry(0.004, 16),
-    new T.MeshBasicMaterial({ color: 0xff6233, depthTest: false }),
-  );
-  private pressed = new Set<XRInputSource>();
-  private moving?: {
-    source: XRInputSource;
-    distance: number;
-    offset: T.Vector3;
-  };
+  private listening = 0;
+  private pending = false;
+  private snapshot: Snapshot = { status: "offline", revision: 0, draft: 0 };
+  private history: string[] = [];
+  private changed = 0;
+  private xr = false;
   private placed = false;
-  private pos?: { x: number; y: number };
-  constructor(scene: T.Scene) {
-    this.map.image.width = 640;
-    this.map.image.height = panelHeight * 2;
-    this.map.colorSpace = T.SRGBColorSpace;
-    this.map.generateMipmaps = false;
-    this.map.minFilter = T.LinearFilter;
-    this.mesh.visible = false;
-    this.cursor.material.transparent = true;
-    this.cursor.renderOrder = 10;
-    this.cursor.visible = false;
-    this.mesh.add(this.cursor);
-    scene.add(this.mesh);
+  private hover = false;
+  private held?: Source;
+  private drag?: { source: Source; distance: number; offset: T.Vector3 };
+  private captured = new Set<XRInputSource>();
+  private down = new Set<XRInputSource>();
+  private touching?: XRInputSource;
+  private pos?: T.Vector2;
+  private pixel = 1;
+  private get busy() {
+    return ["queued", "running", "validating"].includes(this.snapshot.status);
+  }
+  constructor(
+    scene: T.Scene,
+    private camera: T.PerspectiveCamera,
+    private speech: SpeechProvider = new BrowserSpeech(),
+  ) {
+    scene.add(this.bot.root);
     this.layout();
-    window.addEventListener("resize", () => this.layout());
-    let drag: { x: number; y: number; id: number; moved: boolean } | undefined;
-    this.studio.onpointerdown = (e) => {
-      if (e.target !== this.ctx.canvas && !this.folded) return;
-      const r = this.studio.getBoundingClientRect();
-      drag = {
-        x: e.clientX - r.left - r.width / 2,
-        y: e.clientY - r.top - r.height / 2,
-        id: e.pointerId,
-        moved: false,
-      };
-      this.studio.setPointerCapture(e.pointerId);
+    const canvas = $("view").querySelector("canvas")!;
+    const ray = new T.Raycaster();
+    const aim = (e: PointerEvent) => {
+      ray.setFromCamera(
+        new T.Vector2(
+          (e.clientX / innerWidth) * 2 - 1,
+          1 - (e.clientY / innerHeight) * 2,
+        ),
+        camera,
+      );
+      return this.hit(ray.ray);
     };
-    this.studio.onpointermove = (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      const x = e.clientX - drag.x,
-        y = e.clientY - drag.y;
-      const r = this.studio.getBoundingClientRect();
-      if (
-        !drag.moved &&
-        Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < 4
-      )
-        return;
-      drag.moved = true;
-      this.pos = { x, y };
-      this.layout();
-    };
-    this.studio.onpointerup = (e) => {
-      if (drag?.id === e.pointerId && this.folded && !drag.moved) this.toggle();
-      drag = undefined;
-    };
-    this.studio.onpointercancel = () => {
-      drag = undefined;
-    };
-    $("fold").onclick = (e) => {
-      if (!this.folded || !e.detail) this.toggle();
-    };
-    $("run").onclick = () => void this.run();
-    $("owner").onclick = () => this.owner();
-    this.brief.oninput = () => {
-      this.message = "";
-      this.invalidate();
-    };
-    this.brief.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    canvas.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (this.xr || e.button !== 0) return;
+        const hit = aim(e);
+        if (!hit) return;
+        e.stopImmediatePropagation();
+        canvas.setPointerCapture(e.pointerId);
+        if (this.held !== undefined || this.drag) return;
+        if (hit.build) this.press(e.pointerId);
+        else
+          this.drag = {
+            source: e.pointerId,
+            distance: 0,
+            offset: new V(
+              this.center.x - e.clientX,
+              this.center.y - e.clientY,
+              0,
+            ),
+          };
+      },
+      true,
+    );
+    canvas.addEventListener(
+      "pointermove",
+      (e) => {
+        if (this.xr) return;
+        if (this.drag?.source === e.pointerId) {
+          this.pos = new T.Vector2(
+            e.clientX + this.drag.offset.x,
+            e.clientY + this.drag.offset.y,
+          );
+          this.layout();
+        }
+        this.hover = !!aim(e)?.build;
+        canvas.style.cursor = this.hover ? "pointer" : "";
+      },
+      true,
+    );
+    canvas.addEventListener("pointerleave", () => (this.hover = false));
+    canvas.addEventListener("pointerup", (e) => this.release(e.pointerId));
+    for (const event of ["pointercancel", "lostpointercapture"])
+      canvas.addEventListener(event, (e) => {
+        const id = (e as PointerEvent).pointerId;
+        if (this.held === id || this.drag?.source === id) this.cancel();
+      });
+    canvas.addEventListener(
+      "dblclick",
+      (e) => {
+        if (aim(e as PointerEvent)) e.stopImmediatePropagation();
+      },
+      true,
+    );
+    const run = $("run");
+    run.onkeydown = (e) => {
+      if ([" ", "Enter"].includes(e.key)) {
         e.preventDefault();
-        void this.run();
+        if (!e.repeat) this.press("keyboard");
       }
     };
+    run.onkeyup = (e) => {
+      if ([" ", "Enter"].includes(e.key)) this.release("keyboard");
+    };
+    run.onblur = () => {
+      if (this.held === "keyboard") this.cancel();
+    };
+    window.addEventListener("blur", () => this.cancel());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.cancel();
+    });
+    $("owner").onclick = () => this.owner();
     const input = this.access.querySelector("input")!;
     this.access.onclose = () => {
       input.value = "";
-      this.submitAfterUnlock = false;
     };
     $("unlock").onsubmit = async (e) => {
       e.preventDefault();
@@ -152,10 +163,9 @@ export class Designer {
         input.value = "";
         this.message = "";
         this.token = token;
-        const send = this.submitAfterUnlock;
+
         this.access.close();
         this.invalidate();
-        if (send) void this.run();
       } catch {
         this.access.querySelector("[role=alert]")!.textContent =
           "Could not reach the server. Check your connection and try again.";
@@ -176,44 +186,92 @@ export class Designer {
       signal: AbortSignal.timeout(10000),
     });
   }
-  private owner(send = false) {
+  private owner() {
     if (this.token) {
+      this.cancel();
       this.token = "";
       this.message = "";
       this.invalidate();
       return;
     }
-    if (!secure || this.mesh.visible) {
+    if (!secure || this.xr) {
       this.message = !secure
         ? "Use HTTPS or localhost"
         : "Unlock before entering MR";
       this.invalidate();
       return;
     }
-    this.submitAfterUnlock = send;
+
     this.access.querySelector("[role=alert]")!.textContent = "";
-    this.access.querySelector("#unlock button")!.textContent = send
-      ? "Unlock and run"
-      : "Unlock designer";
+    this.access.querySelector("#unlock button")!.textContent =
+      "Unlock designer";
     this.access.showModal();
     this.access.querySelector("input")!.focus();
   }
-  private async run() {
-    const prompt = this.brief.value.trim();
-    if (this.pending || busy(this.stage)) return;
-    if (!prompt || new TextEncoder().encode(prompt).length > 4096) {
-      this.message = prompt ? "Max 4096 bytes" : "Enter a prompt";
-      this.invalidate();
+  private invalidate() {
+    $("owner").title = this.token ? "Lock designer" : "Unlock designer";
+    $("owner").textContent = this.token ? "Lock" : "Unlock";
+    $("quest-owner").textContent = this.token
+      ? "Lock designer"
+      : "Designer access";
+  }
+  private press(source: Source) {
+    if (
+      this.held !== undefined ||
+      this.drag ||
+      this.pending ||
+      this.busy ||
+      this.snapshot.status === "offline"
+    )
+      return;
+    this.message = "";
+    if (!this.speech.available()) {
+      this.message = "VOICE UNAVAILABLE";
       return;
     }
     if (!this.token) {
-      this.owner(true);
+      this.owner();
       return;
     }
+    this.held = source;
+    this.listening = performance.now();
+    this.speech.start((error) => {
+      this.message = error;
+      this.listening = 0;
+    });
+  }
+  cancel() {
+    this.drag = undefined;
+    this.held = undefined;
+    this.touching = undefined;
+    this.listening = 0;
+    this.speech.cancel();
+  }
+  private release(source: Source) {
+    if (this.drag?.source === source) this.drag = undefined;
+    if (this.held !== source) return;
+    this.held = undefined;
+    if (!this.listening) return;
+    this.listening = 0;
+    void this.submit();
+  }
+  private async submit() {
     this.pending = true;
-    this.message = "";
-    this.invalidate();
     try {
+      const prompt = (await this.speech.stop()).trim();
+      if (
+        !prompt ||
+        this.busy ||
+        !this.token ||
+        this.snapshot.status === "offline"
+      ) {
+        this.message ||= "NO SPEECH";
+        return;
+      }
+      if (new TextEncoder().encode(prompt).length > 4096) {
+        this.message = "BRIEF TOO LONG";
+        return;
+      }
       const res = await this.request(
         "/api/tasks",
         this.token,
@@ -221,232 +279,251 @@ export class Designer {
       );
       if (res.status === 401) {
         this.token = "";
-        this.message = "Unlock required";
-      } else if (res.status === 409) this.message = "Another edit is running";
-      else if (res.status !== 202) this.message = "Prompt rejected";
-      else {
-        this.keyboard = false;
-        if (this.brief.value.trim() === prompt) this.brief.value = "";
-      }
+        this.invalidate();
+        this.message = "UNLOCK FIRST";
+      } else if (res.status !== 202)
+        this.message = res.status === 409 ? "BUSY" : "SEND FAILED";
     } catch {
-      this.message = "Check connection";
+      this.message = "CHECK NETWORK";
     } finally {
       this.pending = false;
-      this.invalidate();
     }
   }
-  update(status: string, revision: number, draft: number) {
-    if (status === "queued" || status === "idle") this.steps = [];
-    if (revision && status !== "idle") {
-      const step =
-        draft && status === "running"
-          ? "Preview draft " + draft
-          : labels[status] || status;
-      if (step !== this.steps.at(-1))
-        this.steps = [...this.steps.slice(-2), step];
-    }
-    this.stage = status;
+  update(s: Snapshot) {
+    if (s.taskId !== this.snapshot.taskId) this.history = [];
+    if (s.status !== this.snapshot.status) this.changed = performance.now();
+    this.snapshot = s;
     this.message = "";
-    this.detail = !revision
-      ? ""
-      : draft
-        ? "Based on revision " + revision
-        : "Revision " + String(revision).padStart(2, "0");
-    this.invalidate();
+    if ((this.busy && !this.drag) || s.status === "offline") this.cancel();
+    const step =
+      s.status === "running"
+        ? labels[s.activity || ""] ||
+          (s.draft ? "DRAFT " + s.draft : labels.running)
+        : labels[s.status];
+    if (step && this.history.at(-1) !== step)
+      this.history = [...this.history.slice(-2), step];
   }
-  private invalidate() {
-    this.last = -Infinity;
-    $("progress").textContent = this.status() + " " + this.detail;
-    $("owner").title = this.token ? "Lock designer" : "Unlock designer";
-    $("owner").setAttribute("aria-label", $("owner").title);
-    $<HTMLButtonElement>("run").disabled = this.pending || busy(this.stage);
+  private center = new T.Vector2();
+  private layout() {
+    const root = this.bot.root;
+    const height = Math.min(
+      Math.max(235, innerWidth * 0.26),
+      440,
+      innerHeight *
+        (innerWidth < 751 && innerHeight > innerWidth ? 0.22 : 0.47),
+      innerWidth * 0.48,
+    );
+    const w = height * 0.5;
+    const x = T.MathUtils.clamp(
+      this.pos?.x ?? innerWidth - w - 12,
+      w,
+      innerWidth - w,
+    );
+    const y = T.MathUtils.clamp(
+      this.pos?.y ??
+        (innerWidth < 751 && innerHeight > innerWidth
+          ? Math.max(innerHeight * 0.245, 110 + height * 0.45)
+          : innerHeight * 0.56),
+      height * 0.52,
+      innerHeight - height * 0.52,
+    );
+    this.center.set(x, y);
+    const z = 0.09;
+    this.pixel =
+      (2 * z * Math.tan((this.camera.fov * Math.PI) / 360)) / innerHeight;
+    root.position
+      .copy(this.camera.position)
+      .add(
+        new V(
+          (x - innerWidth / 2) * this.pixel,
+          (innerHeight / 2 - y) * this.pixel,
+          -z,
+        ),
+      );
+    root.scale.setScalar((this.pixel * height) / 400);
+    root.rotation.set(-0.06, -0.12, 0);
   }
-  private status() {
-    return (
+  draw(ms: number) {
+    if (!this.xr) this.layout();
+    const s = this.snapshot,
+      rev = "REVISION " + String(s.revision).padStart(2, "0");
+    const seconds = Math.max(
+      0,
+      Math.floor(
+        (this.listening
+          ? ms - this.listening
+          : Date.now() - (s.startedAt || Date.now())) / 1000,
+      ),
+    );
+    const time = [Math.floor(seconds / 60), seconds % 60]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+    const action =
       this.message ||
-      (this.pending
-        ? "Sending…"
-        : this.steps.at(-1) && this.stage === "running"
-          ? this.steps.at(-1)!
-          : labels[this.stage] || this.stage || "Connecting…")
+      (!this.speech.available() ? "VOICE UNAVAILABLE" : "HOLD TO TALK");
+    const lines = this.busy
+      ? [
+          ...this.history,
+          ...(s.draft && this.history.at(-1) !== "DRAFT " + s.draft
+            ? ["DRAFT " + s.draft]
+            : []),
+          time,
+        ]
+      : this.listening
+        ? [
+            "> LISTENING",
+            ["▂▄▆█▅▃▆▄▂", "▆▃▄▂▄▆█▅▃", "▄▆▃█▅▂▆▄▃"][Math.floor(ms / 160) % 3],
+            time,
+            "RELEASE TO SEND",
+          ]
+        : this.pending
+          ? ["SENDING…"]
+          : s.status === "offline"
+            ? ["RECONNECTING"]
+            : [
+                labels[s.status],
+                s.status === "failed" ? "RIG RESTORED" : rev,
+                "",
+                action,
+              ];
+    const progress = this.listening
+      ? "Listening. Release to send."
+      : lines.join(" ");
+    if ($("progress").textContent !== progress)
+      $("progress").textContent = progress;
+    this.bot.animate(
+      ms,
+      lines,
+      this.hover || $("run") === document.activeElement,
+      this.held !== undefined,
+      this.busy,
+      s.status,
+      ms - this.changed,
     );
   }
-  private toggle() {
-    this.folded = !this.folded;
-    this.keyboard = false;
-    this.invalidate();
-    this.layout();
-  }
-  private layout() {
-    this.studio.classList.toggle("small", this.folded);
-    this.studio.classList.toggle("closed", this.fold === 1 && this.folded);
-    $("fold").title = this.folded ? "Open designer" : "Minimize designer";
-    $("fold").setAttribute("aria-label", $("fold").title);
-    const half = this.studio.offsetWidth / 2;
-    const margin = this.folded ? half * 0.38 : half;
-    const { x, y } = this.pos ?? {
-      x: innerWidth - margin - 20,
-      y: innerHeight - margin - 75,
-    };
-    this.studio.style.left =
-      Math.max(margin, Math.min(innerWidth - margin, x)) - half + "px";
-    this.studio.style.top =
-      Math.max(margin, Math.min(innerHeight - margin, y)) - half + "px";
-  }
-  draw(time: number) {
-    const target = Number(this.folded);
-    const moving = this.fold !== target;
-    if (
-      time - this.last < (moving ? 16 : reduced ? Infinity : 50) &&
-      this.last !== -Infinity
-    )
-      return;
-    this.last = time;
-    this.fold = reduced
-      ? target
-      : this.fold +
-        Math.sign(target - this.fold) *
-          Math.min(0.11, Math.abs(target - this.fold));
-    if (this.fold === 1 && !this.mesh.visible)
-      this.studio.classList.add("closed");
-    const xr = this.mesh.visible;
-    const state: PanelState = {
-      status: this.status(),
-      detail: this.detail,
-      owner: !!this.token,
-      busy: this.pending || busy(this.stage),
-      prompt: this.brief.value,
-      history: this.steps.slice(0, -1),
-      keyboard: this.keyboard,
-      shift: this.shift,
-    };
-    const c = xr ? this.map.image.getContext("2d")! : this.ctx;
-    paint(c, state, reduced ? 0 : time, this.fold, xr);
-    if (xr) this.map.needsUpdate = true;
-  }
   session(active: boolean) {
-    this.mesh.visible = active;
+    this.cancel();
+    this.xr = active;
     this.placed = false;
-    this.keyboard = false;
-    this.moving = undefined;
-    this.pressed.clear();
-    this.invalidate();
+    this.hover = false;
+    this.down.clear();
+    this.captured.clear();
+    this.bot.cursor.visible = false;
+    this.bot.root.visible = !active;
   }
-  private tap(x: number, y: number) {
-    if (this.folded || (y < 55 && x > 265)) this.toggle();
-    else if (y < 55 && x > 165) this.owner();
-    else if (y > 320 && this.keyboard) {
-      const key = keys(this.shift).find(
-        (k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + 34,
-      )?.key;
-      if (!key) return;
-      if (key === "Done") this.keyboard = false;
-      else if (key === "Shift") this.shift = !this.shift;
-      else if (key === "⌫")
-        this.brief.value = Array.from(this.brief.value).slice(0, -1).join("");
-      else this.brief.value += key === "Space" ? " " : key;
-      this.message = "";
-      this.invalidate();
-    } else if (y >= 235 && x > 228) void this.run();
-    else if (y >= 235) {
-      this.keyboard = !this.keyboard;
-      this.invalidate();
-    } else return false;
-    return true;
+  private hit(ray: T.Ray) {
+    this.bot.root.updateWorldMatrix(true, true);
+    const rc = new T.Raycaster(ray.origin, ray.direction);
+    const h = rc.intersectObject(this.bot.body)[0];
+    if (!h) return;
+    return { point: h.point, build: h.object.parent === this.bot.cap };
   }
   frame(
     f: XRFrame,
     space: XRReferenceSpace,
     view: XRViewerPose,
-    excluded?: XRInputSource,
+    excluded: XRInputSource | undefined,
+    grips: Set<XRInputSource>,
   ) {
-    const m = this.mesh;
+    const { root, cap, cursor } = this.bot;
     if (!this.placed) {
       const { position: p, orientation: q } = view.transform;
       const yaw = new T.Euler().setFromQuaternion(
         new T.Quaternion(q.x, q.y, q.z, q.w),
         "YXZ",
       ).y;
-      m.position
-        .set(0.35, -0.065, -0.54)
-        .applyAxisAngle(new T.Vector3(0, 1, 0), yaw)
-        .add(new T.Vector3(p.x, p.y, p.z));
-      m.rotation.set(-0.08, yaw - 0.56, 0, "YXZ");
+      root.position
+        .set(0.4, -0.055, -0.72)
+        .applyAxisAngle(new V(0, 1, 0), yaw)
+        .add(new V(p.x, p.y, p.z));
+      root.rotation.set(-0.08, yaw - 0.51, 0, "YXZ");
+      root.scale.setScalar(0.001);
+      root.visible = true;
       this.placed = true;
     }
-    this.cursor.visible = false;
-    const consumed = new Set<XRInputSource>();
-    for (const source of f.session.inputSources) {
-      if (source === excluded) continue;
-      const pose = f.getPose(source.targetRaySpace, space);
-      if (!pose) continue;
-      const joint = (name: XRHandJoint) => {
-        const j = source.hand?.get(name);
-        const p = j && f.getJointPose?.(j, space)?.transform.position;
-        return p && new T.Vector3(p.x, p.y, p.z);
+    cursor.visible = false;
+    this.hover = false;
+    const used = new Set<XRInputSource>(),
+      sources = Array.from(f.session.inputSources);
+    for (const s of this.down)
+      if (!sources.includes(s)) {
+        this.down.delete(s);
+        this.captured.delete(s);
+        if (this.held === s || this.drag?.source === s) this.cancel();
+      }
+    for (const s of sources) {
+      if (s === excluded || grips.has(s)) continue;
+      const pose = f.getPose(s.targetRaySpace, space)?.transform;
+      const joint = (key: XRHandJoint) => {
+        const j = s.hand?.get(key),
+          p = j && f.getJointPose?.(j, space)?.transform.position;
+        return p && new V(p.x, p.y, p.z);
       };
       const thumb = joint("thumb-tip"),
         index = joint("index-finger-tip");
-      const held = this.pressed.has(source);
-      const down =
-        thumb && index
-          ? thumb.distanceTo(index) < (held ? 0.037 : 0.023)
-          : !!source.gamepad?.buttons[0]?.pressed;
-      if (!down) {
-        this.pressed.delete(source);
-        if (this.moving?.source === source) this.moving = undefined;
-      } else this.pressed.add(source);
-      const { position: p, orientation: q } = pose.transform;
+      if (!pose || (s.hand && (!thumb || !index))) {
+        if (this.held === s || this.drag?.source === s) {
+          used.add(s);
+          this.cancel();
+        }
+        continue;
+      }
+      const { position: p, orientation: q } = pose;
       const ray = new T.Ray(
-        new T.Vector3(p.x, p.y, p.z),
-        new T.Vector3(0, 0, -1).applyQuaternion(
-          new T.Quaternion(q.x, q.y, q.z, q.w),
-        ),
+        new V(p.x, p.y, p.z),
+        new V(0, 0, -1).applyQuaternion(new T.Quaternion(q.x, q.y, q.z, q.w)),
       );
-      if (this.moving?.source === source) {
-        const { distance, offset } = this.moving;
-        ray.at(distance, m.position).add(offset);
-        consumed.add(source);
-        continue;
+      const was = this.down.has(s);
+      const tip = index && cap.worldToLocal(index.clone());
+      const touch =
+        tip &&
+        Math.abs(tip.x) < 86 &&
+        Math.abs(tip.y) < 48 &&
+        tip.z > (this.touching === s ? -60 : 15) &&
+        tip.z < (this.touching === s ? 70 : 40);
+      const pressed =
+        this.touching === s
+          ? touch
+          : touch ||
+            (thumb && index
+              ? thumb.distanceTo(index) < (was ? 0.037 : 0.023)
+              : s.gamepad?.buttons[0]?.pressed);
+      if (!pressed) {
+        this.down.delete(s);
+        this.captured.delete(s);
+        if (this.touching === s) this.touching = undefined;
+        this.release(s);
+      } else {
+        this.down.add(s);
+        if (this.drag?.source === s) {
+          ray.at(this.drag.distance, root.position).add(this.drag.offset);
+          used.add(s);
+          continue;
+        }
+        if (this.captured.has(s)) {
+          used.add(s);
+          continue;
+        }
       }
-      const normal = new T.Vector3(0, 0, 1).applyQuaternion(m.quaternion);
-      const hit = ray.intersectPlane(
-        new T.Plane().setFromNormalAndCoplanarPoint(normal, m.position),
-        new T.Vector3(),
-      );
+      const hit = touch ? { build: true, point: index! } : this.hit(ray);
       if (!hit) continue;
-      const local = m.worldToLocal(hit.clone());
-      const x = 160 + 1000 * local.x,
-        y = 160 - 1000 * local.y;
-      const handle =
-        !this.folded &&
-        Math.abs(x - 160) <= 82 &&
-        Math.abs(y - handleY(this.keyboard)) <= 17;
-      if (
-        !handle &&
-        (this.folded
-          ? Math.hypot(x - 160, y - 160) > 59
-          : x < 0 || x > 320 || y < 0 || y > (this.keyboard ? 500 : 320))
-      )
-        continue;
-      this.cursor.visible = true;
-      this.cursor.position.copy(local);
-      this.cursor.position.z = 0.002;
-      if (!down) continue;
-      consumed.add(source);
-      if (!held && !this.moving && (handle || !this.tap(x, y))) {
-        this.moving = {
-          source,
-          distance: ray.origin.distanceTo(hit),
-          offset: m.position.clone().sub(hit),
+      cursor.visible = true;
+      cursor.position.copy(root.worldToLocal(hit.point.clone()));
+      this.hover ||= hit.build;
+      if (!pressed) continue;
+      used.add(s);
+      if (was || this.drag || this.held !== undefined) continue;
+      this.captured.add(s);
+      if (hit.build) {
+        this.press(s);
+        if (touch && this.held === s) this.touching = s;
+      } else
+        this.drag = {
+          source: s,
+          distance: ray.origin.distanceTo(hit.point),
+          offset: root.position.clone().sub(hit.point),
         };
-      }
     }
-    for (const source of this.pressed)
-      if (!Array.from(f.session.inputSources).includes(source)) {
-        this.pressed.delete(source);
-        if (this.moving?.source === source) this.moving = undefined;
-      }
-    return consumed;
+    return used;
   }
 }

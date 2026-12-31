@@ -28,7 +28,8 @@
     <header>
       <div class="brand">Riglab</div>
       <div class="actions">
-        <button id="help"><sup>(1)</sup> Controls</button>
+        <button id="owner">Unlock</button
+        ><button id="help"><sup>(1)</sup> Controls</button>
         <button id="quest-owner">Designer access</button>
         <button id="enter">
           <sup>(2)</sup> Enter MR
@@ -109,28 +110,8 @@
         </button>
       </div>
     </footer>
-    <aside id="studio" aria-label="Rig designer">
-      <canvas width="640" height="640"></canvas>
-      <button
-        id="fold"
-        aria-label="Minimize designer"
-        title="Minimize designer"
-      ></button>
-      <button
-        id="owner"
-        aria-label="Unlock designer"
-        title="Unlock designer"
-      ></button>
-      <textarea
-        id="brief"
-        rows="2"
-        placeholder="Describe a change…"
-        aria-label="Design prompt"
-        maxlength="4096"
-      ></textarea>
-      <button id="run" aria-label="Run prompt"></button>
-      <span id="progress" role="status"></span>
-    </aside>
+    <button id="run" aria-label="Hold BUILD to speak"></button
+    ><span id="progress" role="status"></span>
     <dialog id="access">
       <form method="dialog"><button aria-label="Close">×</button></form>
       <h2>Owner access</h2>
@@ -160,9 +141,10 @@
       <p id="support"></p>
       <h3>Rig designer</h3>
       <p>
-        Drag the panel to move it. Tap the face to reopen it. Unlock with your
-        owner token before entering MR. In MR, aim and pinch or pull the trigger
-        to type, run a prompt or drag the gray bar below the panel.
+        Unlock before entering MR. Hold BUILD and speak, then release to send.
+        Aim and pinch, use the trigger, or touch the key. Drag the robot by its
+        body. Voice requires browser speech recognition and may use your
+        browser's online service. If unavailable, use the owner task API.
       </p>
       <h3>In mixed reality</h3>
       <p>

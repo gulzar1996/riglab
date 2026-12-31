@@ -17,6 +17,8 @@ type Snapshot = {
   status: string;
   draft: number;
   taskId?: string;
+  activity?: string;
+  startedAt?: number;
 };
 
 async function start() {
@@ -112,7 +114,7 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
-  const designer = new Designer(scene);
+  const designer = new Designer(scene, camera);
   const xr = new Controls(root, handle, xrRotate, sensitivity);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
@@ -120,10 +122,11 @@ async function start() {
     if (!desktop()) return;
     const narrow = innerWidth < 751,
       short = innerHeight < 600;
-    const fill = short ? 0.48 : narrow ? 0.49 : 0.574;
+    const portrait = narrow && innerHeight > innerWidth && !short;
+    const fill = portrait ? 0.36 : short ? 0.48 : narrow ? 0.49 : 0.574;
     camera.position.set(
       0,
-      -span * 0.095,
+      span * (portrait ? 0.175 : -0.095),
       span /
         (2 *
           Math.tan(Math.PI / 10) *
@@ -171,14 +174,22 @@ async function start() {
   if (!desktop()) entered();
   world.onXRFrame((frame, dt) => {
     const space = renderer.xr.getReferenceSpace();
+    if (!space) designer.cancel();
     if (space && rig) {
       const view = frame.getViewerPose(space);
       if (view && frame.session.visibilityState === "visible") {
-        const used = designer.frame(frame, space, view, sensitivity.active);
+        const used = designer.frame(
+          frame,
+          space,
+          view,
+          sensitivity.active,
+          xr.down,
+        );
         xr.frame(frame, space, rig, used);
         if (xr.trackingLost && !xr.grips.size) angle = tilt = 0;
         buttons = xr.move ? empty() : samplePad(frame, space, used);
       } else {
+        designer.cancel();
         xr.clearInput();
         buttons = empty();
         angle = tilt = 0;
@@ -274,12 +285,12 @@ async function start() {
         } as Record<string, string>
       )[s.status];
       status(text || "Connected", !text);
-      designer.update(s.status, s.revision, s.draft);
+      designer.update(s);
       apply(s);
     };
     ws.onclose = () => {
       status("Reconnecting");
-      designer.update("Reconnecting…", 0, 0);
+      designer.update({ status: "offline", revision: 0, draft: 0 });
       setTimeout(connect, delay);
       delay = Math.min(8000, delay * 2);
     };

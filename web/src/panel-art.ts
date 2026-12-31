@@ -1,173 +1,232 @@
-export const handleY = (keyboard: boolean) => (keyboard ? 520 : 338);
-export const panelHeight = 540;
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export type PanelState = {
-  status: string;
-  detail: string;
-  owner: boolean;
-  busy: boolean;
-  prompt: string;
-  history: string[];
-  keyboard: boolean;
-  shift: boolean;
-};
-export function keys(shift: boolean) {
-  const rows = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm,."].map(
-    (row) => Array.from(shift ? row.toUpperCase() : row),
-  );
-  rows.push(["Shift", "Space", "⌫", "Done"]);
-  return rows.flatMap((row, i) =>
-    row.map((key, j) => {
-      const w = i === 4 ? 304 / row.length : 30;
-      return { key, x: 160 + (j - row.length / 2) * w, y: 326 + i * 34, w };
-    }),
-  );
-}
-
-function box(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-  color: string,
-) {
-  c.fillStyle = color;
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
-  c.fill();
-}
-
-// A moving band of spectral highlights around each dark reflection.
-function chrome(c: CanvasRenderingContext2D, t: number) {
-  const base = c.createLinearGradient(0, 0, 320, 280);
-  ["#fcfdff", "#858997", "#e5e9f4", "#9296a9", "#fbfcff"].forEach((v, i) =>
-    base.addColorStop(i / 4, v),
-  );
-  c.fillStyle = base;
-  c.fillRect(0, 0, 320, 320);
-  for (const side of [-1, 1]) {
-    c.save();
-    c.translate(
-      160 + side * (120 + 50 * Math.cos(t)),
-      160 - side * (135 + 70 * Math.sin(t)),
-    );
-    c.rotate(0.42 + 0.47 * Math.sin(t + 0.5));
-    c.scale(1.65, 0.85);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 208);
-    const stops: [number, string][] = [
-      [0, "#707782"],
-      [0.4, "#252939"],
-      [0.57, "#101426"],
-      [0.61, "#795042"],
-      [0.65, "#fff9ed"],
-      [0.69, "#93b7ed"],
-      [0.72, "#434472"],
-      [0.735, "#f35c41"],
-      [0.755, "#ffca57"],
-      [0.79, "#ffffffdc"],
-      [1, "#e1e9ff00"],
-    ];
-    for (const [k, v] of stops) g.addColorStop(k, v);
-    c.fillStyle = g;
-    c.fillRect(-210, -210, 420, 420);
-    c.restore();
-  }
-}
-export function paint(
-  c: CanvasRenderingContext2D,
-  s: PanelState,
-  time: number,
-  fold: number,
-  xr: boolean,
-) {
-  const t = time * 0.00068;
-  c.setTransform(2, 0, 0, 2, 0, 0);
-  c.clearRect(0, 0, 320, panelHeight);
-  c.save();
-  const size = 1 - 0.65 * fold;
-  c.translate(160, 160);
-  c.scale(
-    size * (1 + 0.013 * Math.sin(t * 3)),
-    size * (1 - 0.016 * Math.sin(t * 3)),
-  );
-  c.rotate(0.019 * Math.sin(t * 2));
-  c.translate(-160, -160);
-  c.beginPath();
-  c.roundRect(5, 5, 310, 310, 30 + 125 * fold);
-  c.clip();
-  chrome(c, t);
-  if (fold > 0.5) {
-    const blink = Math.abs(Math.sin(t * 1.7 + 1)) < 0.08;
-    for (const x of [105, 215]) {
-      c.fillStyle = "black";
-      c.beginPath();
-      c.ellipse(x, 162, 28, blink ? 5 : 46, 0, 0, 7);
-      c.fill();
-      if (!blink) box(c, x - 14, 132, 17, 22, 10, "white");
-    }
-    box(c, 146, 193, 28, 24 + 9 * Math.sin(t * 4), 14, "black");
-    box(c, 153, 206, 14, 7, 5, "#f89583");
-    c.restore();
-    return;
-  }
-  if (fold > 0) {
-    c.restore();
-    return;
-  }
-  const shade = c.createLinearGradient(0, 0, 0, 246);
-  shade.addColorStop(0, "#0a0e20b0");
-  shade.addColorStop(0.72, "#0c102698");
-  shade.addColorStop(1, "#10153000");
-  c.fillStyle = shade;
-  c.fillRect(0, 0, 320, 246);
-  c.restore();
-  const label = (
-    text: string,
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+export function makeBot() {
+  const root = new T.Group(),
+    body = new T.Group(),
+    shell = new T.Group(),
+    head = new T.Group(),
+    rotor = new T.Group(),
+    cap = new T.Group();
+  root.add(body);
+  body.add(head, shell, cap);
+  head.add(rotor);
+  head.position.set(-46, 54, 0);
+  head.rotation.z = 0.095;
+  rotor.position.y = 98;
+  cap.position.set(-34, -136, 20);
+  const paint = (color: number) =>
+    new T.MeshStandardMaterial({ color, roughness: 0.58 });
+  const orange = paint(0xff6929),
+    gold = paint(0xffa634),
+    rust = paint(0xcc4616),
+    black = paint(0x28252d),
+    mint = paint(0x61edbe),
+    ink = paint(0x101014);
+  function part(
+    parent: T.Group,
+    g: T.BufferGeometry,
+    m: T.Material,
     x: number,
     y: number,
-    font = 14,
-    color = "white",
-    center = false,
-  ) => {
-    c.font = font + "px monospace";
-    c.textAlign = center ? "center" : "left";
-    c.fillStyle = color;
-    c.fillText(text, x, y, 270);
-  };
-  for (let i = 0; i < 3; i++) box(c, 26 + i * 10, 29, 5, 5, 3, "#ffffffbb");
-  label(s.owner ? "Lock" : "Unlock", 218, 37, 14, "white", true);
-  box(c, 277, 31, 15, 2, 1, "white");
-  c.shadowColor = "#121422";
-  c.shadowBlur = 6;
-  label("riglab ~ designer", 26, 76, 15);
-  s.history.forEach((v, i) => label("✓ " + v, 26, 103 + i * 21, 14));
-  const baseline = 103 + s.history.length * 21;
-  label("> " + s.status, 26, baseline, 15);
-  label(s.detail, 26, baseline + 24, 14);
-  c.shadowBlur = 0;
-  box(c, 19, 241, 282, 60, 11, "#fffffff2");
-  box(c, 232, 248, 62, 46, 8, s.busy ? "#ccc" : "#161721");
-  label(s.busy ? "…" : "Run ↵", 263, 276, 15, "white", true);
-  if (xr) {
-    const lines = s.prompt.match(/.{1,21}/gu)?.slice(-2) ?? [
-      "Describe a change…",
-    ];
-    lines.forEach((v, i) =>
-      label(v, 27, lines.length === 1 ? 276 : 265 + i * 18, 15, "#242637"),
+    z: number,
+  ) {
+    const mesh = new T.Mesh(g, m);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  function box(
+    p: T.Group,
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r: number,
+  ) {
+    return part(p, new RoundedBoxGeometry(w, h, d, 4, r), m, x, y, z);
+  }
+  const face = new RoundedBoxGeometry(154, 137, 104, 5, 45);
+  const stripe = new T.DataTexture(
+    new Uint8Array([255, 166, 52, 255, 255, 105, 41, 255]),
+    1,
+    2,
+  );
+  stripe.colorSpace = T.SRGBColorSpace;
+  stripe.needsUpdate = true;
+  for (let i = 0; i < face.attributes.position.count; i++)
+    face.attributes.uv.setXY(
+      i,
+      0.5,
+      0.5 + (face.attributes.position.getY(i) + 5) / 160,
+    );
+  part(
+    head,
+    face,
+    new T.MeshStandardMaterial({ map: stripe, roughness: 0.63 }),
+    0,
+    0,
+    0,
+  );
+  box(head, rust, 0, 78, 0, 21, 35, 20, 5);
+  rotor.rotation.x = 0.32;
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * Math.PI) / 3;
+    part(
+      rotor,
+      new T.SphereGeometry(1, 20, 10).scale(64, 3, 13),
+      orange,
+      58 * Math.cos(a),
+      0,
+      -58 * Math.sin(a),
+    ).rotation.y = a;
+  }
+  box(rotor, rust, 0, 2, 0, 22, 10, 22, 5);
+  const disc = (r: number, d: number) =>
+    new T.CylinderGeometry(r, r, d, 48).rotateX(Math.PI / 2);
+  part(head, disc(31, 9), gold, 0, -3, 54);
+  part(head, disc(26, 6), paint(0xfff7e7), 0, -3, 60);
+  const eye = box(head, ink, 0, -3, 64, 24, 24, 4, 2);
+  box(head, rust, 80, -3, 0, 32, 18, 18, 6);
+  box(head, orange, 155, -3, 0, 140, 111, 34, 16);
+  box(head, ink, 155, -3, 14, 126, 97, 14, 7);
+  for (const sign of [-1, 1]) {
+    const arm = box(shell, orange, -37 + sign * 62, -49, 0, 28, 144, 28, 13);
+    arm.rotation.z = sign * 0.68;
+    part(
+      shell,
+      new T.SphereGeometry(13, 16, 10),
+      rust,
+      -34 + sign * 98,
+      -95,
+      0,
+    );
+    part(
+      shell,
+      new T.SphereGeometry(1, 20, 16).scale(17, 45, 24),
+      orange,
+      -34 + sign * 106,
+      -130,
+      10,
+    ).rotation.z = sign * 0.12;
+    part(
+      shell,
+      new T.SphereGeometry(1, 20, 16).scale(17, 27, 17),
+      orange,
+      -34 + sign * 99,
+      -146,
+      24,
     );
   }
-  if (xr) {
-    const y = handleY(s.keyboard);
-    box(c, 86, y - 10, 148, 21, 11, "#16172155");
-    box(c, 88, y - 9, 144, 18, 9, "#ccc");
+  box(shell, black, -34, -136, 0, 202, 119, 53, 25);
+  box(cap, mint, 0, 0, 14, 166, 88, 41, 17);
+  function canvas(w: number, h: number) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    return { ctx: c.getContext("2d")!, map };
   }
-  if (xr && s.keyboard) {
-    box(c, 3, 320, 314, 178, 14, "#161724f5");
-    for (const { key, x, y, w } of keys(s.shift)) {
-      box(c, x + 1, y + 1, w - 2, 31, 5, "#fff");
-      label(key, x + w / 2, y + 22, 16, "#111", true);
+  const label = canvas(660, 200);
+  label.ctx.font = "1000 185px Arial";
+  label.ctx.textAlign = "center";
+  label.ctx.fillStyle = "#151518";
+  label.ctx.fillText("BUILD", 330, 165, 635);
+  part(
+    cap,
+    new T.PlaneGeometry(142, 45),
+    new T.MeshBasicMaterial({ map: label.map, transparent: true }),
+    0,
+    0,
+    35,
+  );
+  const { ctx, map } = canvas(576, 432);
+  part(
+    head,
+    new T.PlaneGeometry(114, 85),
+    new T.MeshBasicMaterial({ map, toneMapped: false }),
+    155,
+    -3,
+    21.2,
+  );
+  // Batch fixed parts per material, keeping joints and animated pieces independent.
+  for (const group of [shell, rotor]) {
+    for (const mat of [orange, rust]) {
+      const pieces = group.children.filter(
+        (m): m is T.Mesh => m instanceof T.Mesh && m.material === mat,
+      );
+      if (pieces.length < 2) continue;
+      const gs = pieces.map((m) => {
+        m.updateMatrix();
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+        return g.applyMatrix4(m.matrix);
+      });
+      part(group, mergeGeometries(gs), mat, 0, 0, 0);
+      group.remove(...pieces);
+      for (const m of pieces) m.geometry.dispose();
+      for (const g of gs) g.dispose();
     }
   }
+  const cursor = part(
+    root,
+    new T.SphereGeometry(4, 10, 8),
+    new T.MeshBasicMaterial({ color: 0xffffff }),
+    0,
+    0,
+    0,
+  );
+  cursor.visible = false;
+  let last = "",
+    previous = 0,
+    press = 0;
+  function animate(
+    ms: number,
+    lines: string[],
+    hover: boolean,
+    held: boolean,
+    busy: boolean,
+    result: string,
+    age: number,
+  ) {
+    const dt = Math.min(0.05, (ms - previous) / 1000);
+    previous = ms;
+    const t = ms / 1000;
+    press = T.MathUtils.damp(press, held ? 1 : 0, 26, dt);
+    rotor.rotation.y += dt * (reduced ? 1 : busy ? 15 : 9);
+    body.position.y = reduced
+      ? 0
+      : (1 - press) * 4 * Math.sin(t * 2.7) +
+        (result === "completed" && age < 650
+          ? 10 * Math.sin((age * Math.PI) / 650)
+          : 0);
+    head.rotation.z = result === "failed" ? -0.13 : 0.095;
+    head.position.y = 54 - press * 5;
+    cap.position.z = 20 - press * 14;
+    mint.color.setHex(
+      held ? 0x33c69b : hover ? 0xa2ffe3 : busy ? 0x76ad9e : 0x61edbe,
+    );
+    eye.scale.y = !reduced && t % 4.6 < 0.11 ? 0.09 : 1;
+    eye.position.x = busy ? 9 : 0;
+    eye.position.y = held || hover ? -11 : -3;
+    const content = lines.join("\n") + (reduced || ms % 1000 < 600 ? " ▮" : "");
+    if (content === last) return;
+    last = content;
+    ctx.fillStyle = "#121516";
+    ctx.fillRect(0, 0, 576, 432);
+    ctx.fillStyle = "#78ffca";
+    ctx.fillRect(12, 10, 552, 6);
+    ctx.font = "bold 66px monospace";
+    content
+      .split("\n")
+      .forEach((line, i) => ctx.fillText(line, 12, 93 + i * 80, 552));
+    map.needsUpdate = true;
+  }
+  return { root, body, cap, cursor, animate };
 }
