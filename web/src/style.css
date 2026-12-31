@@ -452,9 +452,7 @@ p {
     display: none;
   }
 }
-#run,
-#confirm,
-#discard,
+#designer-keys,
 #page {
   position: fixed;
   left: -1000px;
@@ -474,7 +472,7 @@ p {
   color: #ad3022;
 }
 body:not(.quest) #entry,
-.quest :is(footer, #monitor, #library, #run, #confirm, #discard, #page) {
+.quest :is(footer, #monitor, #library, #designer-keys, #page) {
   display: none;
 }
 #entry {
@@ -758,5 +756,78 @@ body:not(.quest) #quest-owner {
 @media (max-width: 750px) and (orientation: portrait) {
   .poster {
     top: 47%;
+  }
+}
+
+#designer-keys [hidden] {
+  display: none;
+}
+@media (pointer: coarse) and (max-width: 750px) and (orientation: portrait),
+  (pointer: coarse) and (max-height: 600px) and (orientation: landscape) {
+  body:not(.quest) {
+    --keys-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  body:not(.quest) #library {
+    bottom: calc(var(--keys-bottom) + 60px);
+  }
+  body:not(.quest) footer {
+    bottom: var(--keys-bottom);
+    height: 52px;
+  }
+  #gauge {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+  #gauge .scale {
+    display: none;
+  }
+  body:not(.quest) #designer-keys {
+    display: flex;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: var(--keys-bottom);
+    width: min(144px, 44vw);
+    background: #242126;
+    border-radius: 16px;
+    padding: 4px;
+    gap: 6px;
+  }
+  #designer-keys button {
+    flex: 1;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: 12px;
+    color: #151518;
+    font:
+      1000 21px Arial,
+      sans-serif;
+    gap: 4px;
+    text-decoration: none;
+    box-shadow: inset 0 -3px #0002;
+  }
+  #designer-keys svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 3;
+  }
+  #run {
+    background: #cba6ff;
+  }
+  #run svg {
+    stroke-width: 2;
+  }
+  #confirm {
+    background: #61edbe;
+  }
+  #discard {
+    background: #ff796b;
+  }
+  #designer-keys button:is(:active, .held) {
+    transform: translateY(2px);
+    box-shadow: none;
+    filter: brightness(0.82);
   }
 }

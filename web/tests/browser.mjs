@@ -596,14 +596,49 @@ window.SpeechRecognition=class {
     document.querySelector("#library-title").textContent.includes("V2 / 2"),
   );
 
-  const phone = await b.newPage({ isMobile: true, reducedMotion: "reduce" });
-  await phone.goto(base);
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert.ok((await p.locator("#run").boundingBox()).x < 0);
+  const phone = await b.newPage({
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  phone.setDefaultTimeout(10000);
+  phone.on("pageerror", (e) => errors.push(e));
+  await phone.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        this.onaudiostart();
+      }
+      abort() {}
+      stop() {
+        this.onresult({
+          results: [{ isFinal: true, 0: { transcript: "Mobile build" } }],
+        });
+        this.onend();
+      }
+    };
+  });
+  const prompts = [];
+  await phone.route("**/api/tasks", (route) => {
+    prompts.push(route.request().postDataJSON().prompt);
+    return route.fulfill({ status: 202 });
+  });
+  await phone.goto(base + "/?token=test-only");
+  await phone.waitForSelector("#owner.unlocked");
+  await phone.waitForSelector("#status.online");
+  const run = phone.locator("#run");
   for (const [width, height] of [
     [390, 844],
     [844, 390],
     [320, 568],
   ]) {
     await phone.setViewportSize({ width, height });
+    const key = await run.boundingBox();
+    const library = await phone.locator("#library").boundingBox();
+    assert.ok(key.height >= 44 && key.y + key.height <= height);
+    assert.ok(Math.abs(key.x + key.width / 2 - width / 2) < 1);
+    assert.ok(library.y + library.height <= key.y);
     const copy = phone.locator(".description");
     assert.ok(await copy.locator(".examples").isVisible());
     assert.ok(await copy.locator("p").last().isVisible());
@@ -619,6 +654,40 @@ window.SpeechRecognition=class {
     });
     assert.ok(reachable, `Description must be readable at ${width}×${height}`);
   }
+  await phone.setViewportSize({ width: 390, height: 844 });
+  const cdp = await phone.context().newCDPSession(phone);
+  const touch = (type, ...touchPoints) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const build = await run.boundingBox();
+  const center = { x: 195, y: build.y + build.height / 2 };
+  await touch("touchStart", center);
+  await phone.waitForSelector("#run.held");
+  await touch("touchCancel");
+  await phone.waitForSelector("#run:not(.held)");
+  await touch("touchStart", center);
+  await phone.waitForSelector("#run.held");
+  await touch("touchEnd");
+  await phone.waitForSelector("#confirm");
+  assert.ok(await run.isHidden());
+  const accept = await phone.locator("#confirm").boundingBox();
+  const reject = await phone.locator("#discard").boundingBox();
+  assert.ok(accept.x < reject.x);
+  assert.equal(accept.width, reject.width);
+  assert.equal(accept.y, build.y);
+  await phone.tap("#discard");
+  await run.waitFor();
+  assert.deepEqual(prompts, []);
+  // Hold the robot's key, then confirm from the bottom row.
+  await touch("touchStart", { x: 190, y: 378 });
+  await phone.waitForSelector("#run.held");
+  await touch("touchEnd");
+  const submitted = phone.waitForResponse("**/api/tasks");
+  await phone.tap("#confirm");
+  await submitted;
+  await run.waitFor();
+  assert.deepEqual(prompts, ["Mobile build"]);
+  await phone.evaluate(() => document.body.classList.add("quest"));
+  assert.ok(await run.isHidden());
   await phone.close();
 
   assert.deepEqual(errors, []);

@@ -135,12 +135,23 @@ export class Designer {
       true,
     );
     canvas.addEventListener("pointerleave", () => (this.hover = undefined));
-    canvas.addEventListener("pointerup", (e) => this.release(e.pointerId));
-    for (const event of ["pointercancel", "lostpointercapture"])
-      canvas.addEventListener(event, (e) => {
-        const id = (e as PointerEvent).pointerId;
-        if (this.held === id || this.drag?.source === id) this.cancel();
-      });
+    const run = $("run");
+    run.onpointerdown = (e) => {
+      if (this.xr || e.button !== 0 || !e.isPrimary) return;
+      run.setPointerCapture(e.pointerId);
+      this.press(e.pointerId);
+    };
+    run.oncontextmenu = (e) => e.preventDefault();
+    for (const target of [canvas, run]) {
+      target.addEventListener("pointerup", (e) =>
+        this.release((e as PointerEvent).pointerId),
+      );
+      for (const event of ["pointercancel", "lostpointercapture"])
+        target.addEventListener(event, (e) => {
+          const id = (e as PointerEvent).pointerId;
+          if (this.held === id || this.drag?.source === id) this.cancel();
+        });
+    }
     canvas.addEventListener(
       "dblclick",
       (e) => {
@@ -148,7 +159,6 @@ export class Designer {
       },
       true,
     );
-    const run = $("run");
     for (const action of ["confirm", "discard", "page"] as const) {
       $(action).onclick = () => {
         this.press("keyboard", action);
@@ -554,6 +564,7 @@ export class Designer {
       (this.listening ? "Listening. Release to review." : lines.join(" "));
     if ($("progress").textContent !== progress)
       $("progress").textContent = progress;
+    $("run").classList.toggle("held", this.pressed === "build");
     this.bot.animate(
       ms,
       lines,

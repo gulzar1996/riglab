@@ -144,11 +144,35 @@
       </div>
       <div id="hint" role="status">Drag the rim to steer</div>
     </footer>
-    <button id="run" aria-label="Hold BUILD to speak"></button
-    ><button id="confirm" hidden>Confirm build</button
-    ><button id="discard" hidden>Discard prompt</button
-    ><button id="page" hidden>Next prompt page</button
-    ><span id="progress" role="status"></span>
+    <div id="designer-keys">
+      <button id="run" aria-label="Hold BUILD to speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect
+            x="8"
+            y="2"
+            width="8"
+            height="13"
+            rx="4"
+            fill="currentColor"
+            stroke="none"
+          />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" />
+        </svg>
+        BUILD
+      </button>
+      <button id="confirm" hidden aria-label="Confirm build">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m4 13 5 5L20 6" />
+        </svg>
+      </button>
+      <button id="discard" hidden aria-label="Discard prompt">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 5l14 14M5 19 19 5" />
+        </svg>
+      </button>
+    </div>
+    <button id="page" hidden>Next prompt page</button>
+    <span id="progress" role="status"></span>
     <dialog id="access">
       <form method="dialog"><button aria-label="Close">×</button></form>
       <h2>Owner access</h2>
