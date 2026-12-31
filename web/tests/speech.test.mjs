@@ -54,7 +54,7 @@ test("late microphone permission after cancellation releases the stream without 
   });
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: () => permission },
+    value: { getUserMedia: t.mock.fn(() => permission) },
   });
   globalThis.window = { isSecureContext: true };
   window.MediaRecorder = globalThis.MediaRecorder = class {
@@ -73,6 +73,17 @@ test("late microphone permission after cancellation releases the stream without 
   });
   const voice = new RecordedSpeech("test-only");
   voice.start(assert.fail, assert.fail);
+  assert.deepEqual(
+    navigator.mediaDevices.getUserMedia.mock.calls[0].arguments[0],
+    {
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    },
+  );
   voice.cancel();
   grant({
     getTracks: () => [

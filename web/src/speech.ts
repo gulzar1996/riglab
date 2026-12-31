@@ -144,7 +144,13 @@ export class RecordedSpeech implements SpeechProvider {
       this.cancel();
       error(message);
     };
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+    const audio = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    };
+    navigator.mediaDevices.getUserMedia({ audio }).then(
       (stream) => {
         const stopTracks = () => stream.getTracks().forEach((t) => t.stop());
         if (this.session !== s) return stopTracks();
