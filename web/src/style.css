@@ -90,6 +90,13 @@ h2 {
   text-align: left;
   text-wrap: pretty;
 }
+.description strong,
+.description em {
+  font-weight: inherit;
+  font-style: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
 .example {
   white-space: nowrap;
 }
