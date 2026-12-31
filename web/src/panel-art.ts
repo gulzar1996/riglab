@@ -20,9 +20,9 @@ export function makeBot() {
   cap.position.set(-34, -136, 20);
   const paint = (color: number) =>
     new T.MeshStandardMaterial({ color, roughness: 0.58 });
-  const orange = paint(0xff6929),
-    gold = paint(0xffa634),
-    rust = paint(0xcc4616),
+  const blue = paint(0x2479ed),
+    sky = paint(0x67caff),
+    navy = paint(0x16418b),
     black = paint(0x28252d),
     mint = paint(0x61edbe),
     ink = paint(0x101014);
@@ -54,7 +54,7 @@ export function makeBot() {
   }
   const face = new RoundedBoxGeometry(154, 137, 104, 5, 45);
   const stripe = new T.DataTexture(
-    new Uint8Array([255, 166, 52, 255, 255, 105, 41, 255]),
+    new Uint8Array([103, 202, 255, 255, 36, 121, 237, 255]),
     1,
     2,
   );
@@ -74,39 +74,37 @@ export function makeBot() {
     0,
     0,
   );
-  box(head, rust, 0, 78, 0, 21, 35, 20, 5);
+  box(head, navy, 0, 78, 0, 21, 35, 20, 5);
   rotor.rotation.x = 0.32;
   for (let i = 0; i < 3; i++) {
     const a = (i * 2 * Math.PI) / 3;
     part(
       rotor,
       new T.SphereGeometry(1, 20, 10).scale(64, 3, 13),
-      orange,
+      blue,
       58 * Math.cos(a),
       0,
       -58 * Math.sin(a),
     ).rotation.y = a;
   }
-  box(rotor, rust, 0, 2, 0, 22, 10, 22, 5);
+  box(rotor, navy, 0, 2, 0, 22, 10, 22, 5);
   const disc = (r: number, d: number) =>
     new T.CylinderGeometry(r, r, d, 48).rotateX(Math.PI / 2);
-  part(head, disc(31, 9), gold, 0, -3, 54);
-  part(head, disc(26, 6), paint(0xfff7e7), 0, -3, 60);
+  part(head, disc(31, 9), sky, 0, -3, 54);
+  part(head, disc(26, 6), paint(0xf1fbff), 0, -3, 60);
   const eye = box(head, ink, 0, -3, 64, 24, 24, 4, 2);
-  box(head, rust, 80, -3, 0, 32, 18, 18, 6);
+  box(head, navy, 80, -3, 0, 32, 18, 18, 6);
   const terminal = new T.Group();
   head.add(terminal);
-  terminal.position.set(190, -3, 0);
-  terminal.scale.set(1.5, 1.5, 1);
-  box(terminal, orange, 0, 0, 0, 140, 111, 34, 16);
+  terminal.position.set(232, 12, 0);
+  terminal.scale.set(2.1, 2.1, 1);
+  box(terminal, blue, 0, 0, 0, 140, 111, 34, 16);
   box(terminal, ink, 0, 0, 14, 126, 97, 14, 7);
   for (const sign of [-1, 1]) {
     const pivotX = cap.position.x + sign * 106;
-    const arm = box(shell, orange, pivotX - sign * 40, -48, 0, 28, 154, 28, 13);
+    const arm = box(shell, blue, pivotX - sign * 40, -48, 0, 28, 154, 28, 13);
     arm.rotation.z = sign * Math.atan2(40, 50);
-    box(shell, orange, pivotX, -130, 0, 36, 98, 62, 16);
-    part(shell, disc(13, 5), rust, pivotX, -102, 31);
-    part(shell, disc(7, 4), gold, pivotX, -102, 34);
+    box(shell, blue, pivotX, -130, 0, 36, 98, 62, 16);
   }
   box(shell, black, -34, -136, 0, 202, 119, 53, 25);
   box(cap, mint, 0, 0, 14, 166, 88, 41, 17);
@@ -171,21 +169,19 @@ export function makeBot() {
   );
   // Batch fixed parts per material, keeping joints and animated pieces independent.
   for (const group of [shell, rotor]) {
-    for (const mat of [orange, rust, gold]) {
-      const pieces = group.children.filter(
-        (m): m is T.Mesh => m instanceof T.Mesh && m.material === mat,
-      );
-      if (pieces.length < 2) continue;
-      const gs = pieces.map((m) => {
-        m.updateMatrix();
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-        return g.applyMatrix4(m.matrix);
-      });
-      part(group, mergeGeometries(gs), mat, 0, 0, 0);
-      group.remove(...pieces);
-      for (const m of pieces) m.geometry.dispose();
-      for (const g of gs) g.dispose();
-    }
+    const pieces = group.children.filter(
+      (m): m is T.Mesh => m instanceof T.Mesh && m.material === blue,
+    );
+    if (pieces.length < 2) continue;
+    const gs = pieces.map((m) => {
+      m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+      return g.applyMatrix4(m.matrix);
+    });
+    part(group, mergeGeometries(gs), blue, 0, 0, 0);
+    group.remove(...pieces);
+    for (const m of pieces) m.geometry.dispose();
+    for (const g of gs) g.dispose();
   }
   const cursor = part(
     root,

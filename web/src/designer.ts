@@ -403,14 +403,14 @@ export class Designer {
   private layout() {
     const root = this.bot.root;
     const height = Math.min(
-      Math.max(235, innerWidth * 0.26),
+      Math.max(235, innerWidth * 0.23),
       440,
       innerHeight *
         (innerWidth < 751 && innerHeight > innerWidth ? 0.22 : 0.47),
       innerWidth * 0.48,
     );
     // The terminal extends farther right than the robot's left arm.
-    const right = height * 0.66;
+    const right = height * 0.88;
     const x = T.MathUtils.clamp(
       this.pos?.x ?? innerWidth - right - 12,
       height * 0.5,
