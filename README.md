@@ -52,7 +52,7 @@ adb reverse tcp:8080 tcp:8080
 adb shell am start -a android.intent.action.VIEW -d http://localhost:8080/ -p com.oculus.browser
 ```
 
-Select **Enter MR** in Quest Browser and allow the requested permissions. The Mac link ending in `/mac/` tries to enter MR automatically. Append `#mac` to that link to stay on the connection screen. Use the same URL on subsequent visits. Unplugging USB breaks local forwarding. Use the deployed HTTPS address for wireless access. To remove forwarding, run `adb reverse --remove tcp:8080`.
+Select **Enter MR** in Quest Browser. Riglab asks for microphone access before joining and releases the mic immediately. You can decline and still enter MR. If the prompt takes a while, select **Enter MR** again. The Mac link ending in `/mac/` tries to enter MR automatically. Append `#mac` to that link to stay on the connection screen. Use the same URL on subsequent visits. Unplugging USB breaks local forwarding. Use the deployed HTTPS address for wireless access. To remove forwarding, run `adb reverse --remove tcp:8080`.
 
 ## Drive a Chrome game on macOS
 

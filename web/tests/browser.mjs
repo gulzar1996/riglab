@@ -189,7 +189,24 @@ window.SpeechRecognition=class {
     "1.05",
   );
   assert.equal(await p.isVisible("#enter"), false);
-  await p.evaluate(() => document.querySelector("#enter").click());
+  await p.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const original = media.getUserMedia;
+    media.getUserMedia = ({ audio }) => {
+      if (!audio) throw Error("Expected microphone request");
+      media.getUserMedia = original;
+      return new Promise((resolve) => {
+        window.allowMic = () =>
+          resolve({
+            getTracks: () => [{ stop: () => (window.micReleased = true) }],
+          });
+      });
+    };
+    document.querySelector("#enter").click();
+  });
+  assert.equal(await p.evaluate(() => !!device.activeSession), false);
+  await p.evaluate(() => window.allowMic());
+  assert.equal(await p.evaluate(() => window.micReleased), true);
   await p.waitForFunction(
     () => window.device.activeSession?.inputSources.length > 0,
   );
@@ -346,7 +363,14 @@ window.SpeechRecognition=class {
   assert.match(await p.textContent("#progress"), /SYSTEM ONLINE REVISION 02/);
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.equal(await p.isVisible("#enter"), false);
-  await p.evaluate(() => document.querySelector("#enter").click());
+  await p.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.micDenied = true;
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+    document.querySelector("#enter").click();
+  });
+  assert.equal(await p.evaluate(() => window.micDenied), true);
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
   await p.waitForTimeout(700);
   assert.equal(

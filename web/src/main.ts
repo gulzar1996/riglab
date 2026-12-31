@@ -26,6 +26,16 @@ function showPage() {
   document.body.classList.remove("starting");
 }
 
+async function requestMicrophone() {
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+  } catch {
+    // Voice is optional. BUILD reports blocked access if used later.
+  }
+}
+
 async function start() {
   const form = el("mac-connect") as HTMLFormElement;
   const code = el("mac-code") as HTMLInputElement;
@@ -64,6 +74,12 @@ async function start() {
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
   if (!supported) showPage();
+  // World.create can offer a session immediately on the Mac link.
+  let micChecked = false;
+  if (autoEnter && supported) {
+    await requestMicrophone();
+    micChecked = true;
+  }
   let inputNotice = "Mac offline";
   const sender = new Sender((label) => {
       inputNotice = label;
@@ -503,10 +519,22 @@ async function start() {
   if (!supported)
     el("support").textContent =
       "Open this site in Meta Quest Browser over HTTPS or localhost to enter mixed reality.";
-  el("enter").onclick = () => {
+  const enter = el("enter") as HTMLButtonElement;
+  enter.onclick = async () => {
     if (!supported || !rig) {
       dialog.showModal();
       return;
+    }
+    if (!micChecked) {
+      enter.disabled = true;
+      await requestMicrophone();
+      micChecked = true;
+      enter.disabled = false;
+      // A slow permission prompt can outlast the gesture required by WebXR.
+      if (quest && navigator.userActivation?.isActive === false) {
+        target.textContent = "Select Enter MR to continue.";
+        return;
+      }
     }
     launch(false);
   };

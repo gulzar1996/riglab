@@ -121,6 +121,9 @@ try {
 localStorage.setItem("rig-sensitivity", "2");
 window.device=new IWER.XRDevice(IWER.metaQuest3)
 device.installRuntime({forceInstall:true})
+navigator.mediaDevices.getUserMedia = async () => ({
+  getTracks: () => [{ stop: () => (window.micReleasedBeforeEntry = !device.activeSession) }],
+});
 window.WebSocket=class extends WebSocket {constructor(url,...args){
 if(url.endsWith('/input'))window.inputURL=url;
 super(url.endsWith('/input')?'wss://127.0.0.1:${input}/input':url,...args)
@@ -167,6 +170,7 @@ send(data){
   await q.waitForFunction(
     () => window.device.activeSession?.inputSources.length,
   );
+  assert.ok(await q.evaluate(() => window.micReleasedBeforeEntry));
   if (managed) {
     await q.waitForFunction(() => window.sent);
     assert.ok(connected);
@@ -379,6 +383,7 @@ send(data){
     assert.ok(await q.locator("#enter").isHidden());
     gate.resolve();
     await q.waitForFunction(() => window.sent);
+    assert.ok(await q.evaluate(() => window.micReleasedBeforeEntry));
     assert.equal(
       await q.evaluate(() => window.inputURL),
       "wss://127.0.0.1:" + input + "/input",
