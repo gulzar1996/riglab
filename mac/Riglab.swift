@@ -29,6 +29,22 @@ func wifiAddress() -> String? {
   return nil
 }
 
+// Pack the three private IPv4 ranges consecutively. See web/src/mac-code.ts.
+func macCode(_ ip: Substring) -> String {
+  let octets = ip.split(separator: ".").compactMap { Int($0) }
+  guard octets.count == 4 else { return "" }
+  let tail = octets[2] * 256 + octets[3]
+  let index: Int
+  switch octets[0] {
+  case 192: index = tail
+  case 172: index = (1 + octets[1] - 16) * 65536 + tail
+  case 10: index = (17 + octets[1]) * 65536 + tail
+  default: return ""
+  }
+  let code = String(index, radix: 36)
+  return String(repeating: "0", count: max(0, 3 - code.count)) + code
+}
+
 final class Helper {
   let process = Process(), input = Pipe()
   init(_ name: String, _ args: [String], _ home: URL, event: @escaping (Helper, String) -> Void)
@@ -87,6 +103,7 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
   var rig: Helper?, bridge: Helper?, address: String?
   @Published var online = false
   @Published var link = ""
+  @Published var addressCode = ""
   @Published var quest = "Waiting"
   @Published var code = ""
   @Published var chrome = false
@@ -111,6 +128,7 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
     bridge = nil
     old?.stop()
     link = ""
+    addressCode = ""
     code = ""
     chrome = false
     quest = "Waiting"
@@ -192,7 +210,10 @@ final class Service: NSObject, ObservableObject, NSApplicationDelegate {
     }
     switch line {
     case "ready":
-      if let ip = address?.split(separator: "/").first { link = "https://" + ip + ":8443/mac/" }
+      if let ip = address?.split(separator: "/").first {
+        link = "https://" + ip + ":8443/mac/"
+        addressCode = macCode(ip)
+      }
     case "extension": chrome = true
     case "no-extension": chrome = false
     case "connected":
@@ -275,17 +296,21 @@ struct Panel: View {
             )
             .padding(22).background(.white, in: RoundedRectangle(cornerRadius: 12))
           }
-          HStack {
-            Text(s.link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            Button {
-              copy(s.link)
-            } label: {
-              Image(systemName: "doc.on.doc")
-            }.help("Copy link")
+          Text("Mac code for Riglab on Quest").font(.caption).foregroundStyle(.secondary)
+          Text(s.addressCode).font(.system(.largeTitle, design: .monospaced)).bold()
+            .textSelection(.enabled)
+          DisclosureGroup("Full HTTPS link") {
+            HStack {
+              Text(s.link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+              Button {
+                copy(s.link)
+              } label: {
+                Image(systemName: "doc.on.doc")
+              }.help("Copy link")
+            }
           }
-          Text(
-            "Use the same Wi-Fi on Mac and Quest. Scan or type this address in Quest Browser. A local certificate warning may appear."
-          ).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+          Text("Use the same Wi-Fi. Verify the full link if a certificate warning appears.")
+            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity)
       } else if s.online && s.problem.isEmpty {
         Text("Connect Mac and Quest to the same Wi-Fi. Waiting for a private IPv4 address.")

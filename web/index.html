@@ -37,6 +37,17 @@
           </svg>
         </button>
       </div>
+      <form id="mac-connect" autocomplete="off">
+        <label for="mac-code">Mac code</label>
+        <input
+          id="mac-code"
+          required
+          autocapitalize="none"
+          spellcheck="false"
+        />
+        <button>Connect</button>
+        <output id="mac-target" for="mac-code"></output>
+      </form>
       <span id="status" aria-live="polite">Connecting</span>
     </header>
     <details id="monitor">

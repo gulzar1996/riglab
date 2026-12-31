@@ -1,3 +1,4 @@
+import { macLink } from "./mac-code.ts";
 import { Sender, quest, monitor, empty, samplePad } from "./pad.ts";
 import { World, ReferenceSpaceType, SessionMode } from "@iwsdk/core";
 import * as T from "three";
@@ -19,6 +20,22 @@ type Snapshot = {
 
 async function start() {
   document.body.classList.toggle("quest", quest);
+  const form = el("mac-connect") as HTMLFormElement;
+  const code = el("mac-code") as HTMLInputElement;
+  code.oninput = () => {
+    code.setCustomValidity("");
+    el("mac-target").textContent = macLink(code.value) ?? "";
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const link = macLink(code.value);
+    if (link) location.assign(link);
+    else {
+      code.setCustomValidity("Check the Mac code in the Riglab menu.");
+      code.reportValidity();
+    }
+  };
+  const autoEnter = quest && location.hash !== "#mac";
   const supported = await navigator.xr
     ?.isSessionSupported("immersive-ar")
     .catch(() => false);
@@ -34,7 +51,7 @@ async function start() {
     xr: {
       sessionMode: SessionMode.ImmersiveAR,
       referenceSpace: ReferenceSpaceType.LocalFloor,
-      offer: quest && supported ? "once" : "none",
+      offer: autoEnter && supported ? "once" : "none",
       features: { handTracking: true, anchors: true },
     },
     features: { spatialUI: false },
@@ -438,7 +455,7 @@ async function start() {
   await placementReady;
   apply({ ...initial, draft: 0 });
   connect();
-  if (quest && supported && !world.session && !world.sessionRequestPending)
+  if (autoEnter && supported && !world.session && !world.sessionRequestPending)
     world.launchXR();
 }
 start().catch((e) => {

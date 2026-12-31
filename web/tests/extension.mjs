@@ -116,6 +116,17 @@ if(url.endsWith('/input'))this.addEventListener("message",e=>window.pair=e.data)
 send(data){if(this.url.endsWith('/input'))window.sent=true;super.send(data)}}
 `,
   });
+  if (managed) {
+    await q.goto(base + "/#mac");
+    await q.locator("#mac-code").fill("z6j");
+    const link = "https://192.168.178.27:8443/mac/";
+    assert.equal(await q.locator("#mac-target").textContent(), link);
+    await q.route(link, (route) =>
+      route.fulfill({ contentType: "text/html", body: "Mac bridge" }),
+    );
+    await q.locator("#mac-connect button").click();
+    await q.waitForURL(link);
+  }
   await q.goto(managed ? "https://127.0.0.1:" + input + "/mac/" : base);
   await q.waitForFunction(
     () => window.device.activeSession?.inputSources.length,
