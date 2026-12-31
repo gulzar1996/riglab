@@ -140,6 +140,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/placement", s.placement)
 	mux.HandleFunc("PUT /api/placement", s.placement)
 	mux.HandleFunc("DELETE /api/placement", s.placement)
+	mux.HandleFunc("POST /api/owner/check", s.owner(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /api/tasks", s.owner(s.start))
 	mux.HandleFunc("GET /api/tasks/{id}", s.owner(s.lookup))
 	mux.HandleFunc("GET /ws", s.socket)

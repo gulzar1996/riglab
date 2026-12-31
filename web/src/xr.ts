@@ -218,7 +218,12 @@ export class Controls {
     this.down.clear();
     this.move = undefined;
   }
-  frame(frame: XRFrame, space: XRReferenceSpace, rig: Rig) {
+  frame(
+    frame: XRFrame,
+    space: XRReferenceSpace,
+    rig: Rig,
+    consumed?: Set<XRInputSource>,
+  ) {
     const view = frame.getViewerPose(space);
     if (!view) return;
     const { root, handle, placement } = this;
@@ -229,6 +234,7 @@ export class Controls {
       n = 0,
       hover = false;
     for (const source of frame.session.inputSources) {
+      if (consumed?.has(source)) continue;
       const s = sample(frame, space, source, this.down.has(source));
       if (!s?.down) {
         this.down.delete(source);

@@ -76,6 +76,20 @@ device.installRuntime({forceInstall:true})
   await p.click("#plus");
   assert.equal(await p.textContent("#zoom"), "110%");
   await p.click("#reset");
+  await p.click("#fold");
+  await p.waitForSelector("#studio.small");
+  await p.click("#fold");
+  await p.fill("#brief", "Change to a flight stic");
+  await p.click("#owner");
+  await p.fill("#unlock input", "invalid");
+  await p.click("#unlock button");
+  await p.waitForSelector("#unlock [role=alert]:not(:empty)");
+  await p.fill("#unlock input", "test-only");
+  await p.click("#unlock button");
+  await p.waitForSelector("#owner[title='Lock designer']");
+  await p.waitForFunction(
+    () => document.querySelector("#unlock input").value === "",
+  );
   await p.click("#enter");
   await p.waitForFunction(
     () => window.device.activeSession?.inputSources.length > 0,
@@ -118,15 +132,37 @@ device.installRuntime({forceInstall:true})
     hand.updateButtonValue("squeeze", 1);
   });
   await p.waitForTimeout(650);
-  const task = await fetch(base + "/api/tasks", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer test-only",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ prompt: "Change to a flight stick" }),
-  });
-  assert.equal(task.status, 202);
+  // Move the panel 7 cm left, type the last letter and submit in MR.
+  async function point(x, y, trigger) {
+    await p.evaluate(
+      ([x, y, trigger]) => {
+        const c = device.controllers.left;
+        c.position.set(x, device.position.y + y, -0.2);
+        c.updateButtonValue("trigger", trigger);
+      },
+      [x, y, trigger],
+    );
+    await p.waitForTimeout(330);
+  }
+  await point(0.35, -0.065, 1);
+  await point(0.28, -0.065, 1);
+  await point(0.28, -0.065, 0);
+  await point(0.23, -0.175, 1);
+  await point(0.23, -0.175, 0);
+  await point(0.347, -0.315, 1);
+  await point(0.347, -0.315, 0);
+  assert.equal(await p.inputValue("#brief"), "Change to a flight stick");
+  const taskResponse = p.waitForResponse(
+    (r) => r.url() === base + "/api/tasks",
+  );
+  await point(0.363, -0.175, 1);
+  await point(0.363, -0.175, 0);
+  const task = await taskResponse;
+  assert.equal(task.status(), 202);
+  assert.equal(
+    task.request().postDataJSON().prompt,
+    "Change to a flight stick",
+  );
   await p.waitForFunction(
     () => document.querySelector("#status").textContent === "Designing…",
   );
@@ -142,6 +178,10 @@ device.installRuntime({forceInstall:true})
   await p.waitForFunction(
     () => document.querySelector("#version").textContent === "Revision 02",
   );
+  assert.match(
+    await p.textContent("#progress"),
+    /Design published Revision 02/,
+  );
   assert.equal(await p.textContent("#name"), "Apex Flight");
   assert.ok(
     await p.evaluate(() => device.activeSession === window.sessionBefore),
@@ -150,6 +190,10 @@ device.installRuntime({forceInstall:true})
   await p.evaluate(() => localStorage.removeItem("rig-pose"));
   await p.reload();
   await p.waitForSelector("#status.online");
+  assert.match(
+    await p.textContent("#progress"),
+    /Design published Revision 02/,
+  );
   assert.equal(await p.textContent("#name"), "Apex Flight");
   await p.click("#enter");
   await p.waitForFunction(() => device.activeSession?.inputSources.length > 0);
@@ -183,7 +227,7 @@ device.installRuntime({forceInstall:true})
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Passed preview, XR placement, model swap, session continuity, reload and reset.",
+    "Passed designer unlock, MR keyboard, submission, preview, XR placement, model swap, session continuity, reload and reset.",
   );
 } finally {
   server.kill();

@@ -1,6 +1,6 @@
 # Riglab
 
-A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from an external script. The desktop preview also supports steering, orbit, zoom and repositioning. The controls animate locally. There is no PC input forwarding or virtual monitor.
+A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. The controls animate locally. There is no PC input forwarding or virtual monitor.
 
 ## Local launch
 
@@ -14,7 +14,7 @@ Open [Riglab](http://localhost:8080). The command installs locked dependencies, 
 
 ### Quest over Wi-Fi
 
-Leave the local server running on its default address. In a second terminal, run `make quest` on a trusted LAN. This prints the HTTPS address for Quest Browser. Connect the headset to the same network and open that address. The Mac's private IPv4 address on port 8080 redirects to HTTPS on port 8443. The viewer, placement and WebSocket endpoints are available on the LAN. Send owner prompts through localhost on the Mac.
+Leave the local server running on its default address. In a second terminal, run `make quest` on a trusted LAN. This prints the HTTPS address for Quest Browser. Connect the headset to the same network and open that address. The Mac's private IPv4 address on port 8080 redirects to HTTPS on port 8443. The viewer, placement and WebSocket endpoints are available on the LAN. The HTTPS proxy also accepts owner checks and task submissions with a valid bearer token. Only unlock on a trusted device and connection.
 
 The helper uses OpenSSL 1.1.1+ to create a self-signed development certificate under data/tls. Quest Browser may warn about it or restrict immersive sessions. If it blocks access, use the USB instructions below. If you have multiple network adapters, set the Wi-Fi address explicitly with `QUEST_IP=192.168.178.27 make quest`. Stop the helper with Ctrl+C and restart it if the address changes.
 
@@ -35,6 +35,14 @@ Select **Enter MR** in Quest Browser and allow the requested permissions. Use th
 - Pinch or grip the rim with one or both hands. Release to let the wheel center. Flight sticks and handlebars use the same grab gesture.
 - On desktop, drag the control, drag the bar, or drag empty space to orbit. Double-click to reset the view. Choose **Controls → Reset saved MR placement** to forget a misplaced rig.
 - Each browser stores its own [persistent anchor](https://developers.meta.com/vr/documentation/web/webxr-mixed-reality/) locally. If unavailable, the viewer uses its last saved position and orientation relative to the viewer. An HTTP-only cookie identifies its fallback on the server. Private mode, different origins and clearing browser data can break continuity. Desktop preview adjustments do not change headset placement.
+
+## Floating designer
+
+Drag the metallic panel by its background. Press the minus sign to minimize it and tap the face to reopen it. Small screens start minimized. Anyone can watch the current job and revision.
+
+To edit, select **Unlock** in the browser before entering MR. Paste the owner token into the password field. For a default local setup on macOS, copy it with `pbcopy < data/owner-token` from the project directory. Keep this credential private. It grants the ability to launch Codex jobs. The panel checks it with POST /api/owner/check and keeps it in memory until you lock the panel or reload the page.
+
+Use **Run** or Return to submit a design brief. Shift+Return inserts a new line. In MR, aim and pull the trigger or pinch to select the prompt field and use the floating keyboard. Hold and drag the panel background to move it independently. The panel starts to your right each session. The designer sends the prompt through POST /api/tasks and shows the shared state from /ws. It does not broadcast the input text.
 
 ## Live design API
 

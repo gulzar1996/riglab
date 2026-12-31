@@ -3,6 +3,7 @@ import * as T from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { build, lettering, type Design, type Rig } from "./model.ts";
 import { clamp } from "./motion.ts";
+import { Designer } from "./designer.ts";
 import { Controls } from "./xr.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -67,6 +68,7 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
+  const designer = new Designer(scene);
   const xr = new Controls(root, handle, xrRotate);
   const placementReady = xr.placement.load();
   const desktop = () => !renderer.xr.isPresenting;
@@ -100,19 +102,27 @@ async function start() {
   reset();
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   renderer.xr.addEventListener("sessionend", () => {
+    designer.session(false);
+    notice.visible = false;
     handle.material.color.setHex(0xcccccc);
     xr.reset();
     requestAnimationFrame(reset);
   });
   renderer.xr.addEventListener("sessionstart", () => {
     drag = undefined;
+    designer.session(true);
+    notice.visible = !!message;
     handle.material.color.setHex(0xffffff);
     xr.reset();
     angle = tilt = 0;
   });
   world.onXRFrame((frame, dt) => {
     const space = renderer.xr.getReferenceSpace();
-    if (space && rig) xr.frame(frame, space, rig);
+    if (space && rig) {
+      const view = frame.getViewerPose(space);
+      if (view) xr.frame(frame, space, rig, designer.frame(frame, space, view));
+      designer.draw(performance.now());
+    }
     tick(dt);
   });
   const labels = {
@@ -172,7 +182,7 @@ async function start() {
     const label = online ? "" : text;
     if (label === message) return;
     message = label;
-    notice.visible = !!label;
+    notice.visible = !desktop() && !!label;
     notice.material.map?.dispose();
     notice.material.dispose();
     notice.material = lettering(label, "#ffb080", 6);
@@ -196,10 +206,12 @@ async function start() {
         } as Record<string, string>
       )[s.status];
       status(text || "Connected", !text);
+      designer.update(s.status, s.revision, s.draft);
       apply(s);
     };
     ws.onclose = () => {
       status("Reconnecting");
+      designer.update("Reconnecting…", 0, 0);
       setTimeout(connect, delay);
       delay = Math.min(8000, delay * 2);
     };
@@ -231,7 +243,10 @@ async function start() {
   }
   let last = 0;
   function animate(t: number) {
-    if (desktop()) tick(Math.min(0.05, (t - last) / 1000));
+    if (desktop()) {
+      designer.draw(t);
+      tick(Math.min(0.05, (t - last) / 1000));
+    }
     last = t;
     requestAnimationFrame(animate);
   }

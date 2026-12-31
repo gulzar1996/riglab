@@ -131,6 +131,8 @@ echo '{"type":"turn.completed"}'
 				t.Fatal("seed")
 			}
 			body := `{"prompt":"secret"}`
+			call(t, h, "POST", "/api/owner/check", "", "", nil, 401)
+			call(t, h, "POST", "/api/owner/check", "", "owner", nil, 204)
 			call(t, h, "POST", "/api/tasks", body, "", nil, 401)
 			call(t, h, "POST", "/api/tasks", "{}", "owner", nil, 400)
 			res, _ := call(t, h, "POST", "/api/tasks", body, "owner", nil, 202)

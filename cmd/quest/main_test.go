@@ -10,7 +10,11 @@ import (
 func TestViewer(t *testing.T) {
 	const host = "192.168.1.1:8443"
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != host || r.Header.Get("Authorization") != "" || r.Header.Get("X-Forwarded-Proto") != "https" {
+		want := ""
+		if r.Method == "POST" {
+			want = "Bearer test"
+		}
+		if r.Host != host || r.Header.Get("Authorization") != want || r.Header.Get("X-Forwarded-Proto") != "https" {
 			t.Errorf("wrong proxy headers for %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -24,7 +28,7 @@ func TestViewer(t *testing.T) {
 	}{
 		{host, "GET", "/", 204}, {host, "GET", "/assets/app.js", 204}, {host, "GET", "/ws", 204},
 		{host, "GET", "/api/rig", 204}, {host, "PUT", "/api/placement", 204},
-		{host, "POST", "/api/tasks", 404}, {host, "GET", "/api/tasks/example", 404},
+		{host, "POST", "/api/tasks", 204}, {host, "POST", "/api/owner/check", 204}, {host, "GET", "/api/tasks/example", 404},
 		{"example.org", "GET", "/", 421},
 	} {
 		req := httptest.NewRequest(tc.method, "https://"+tc.host+tc.path, nil)

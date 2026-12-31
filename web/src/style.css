@@ -309,3 +309,110 @@ p {
     font-size: 7.5dvh;
   }
 }
+#studio {
+  position: fixed;
+  right: var(--edge);
+  bottom: 11%;
+  width: min(clamp(264px, 23vw, 375px), 94vw, 80dvh);
+  aspect-ratio: 1;
+  cursor: grab;
+  touch-action: none;
+  container-type: inline-size;
+}
+#studio:active {
+  cursor: grabbing;
+}
+#studio canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#studio button,
+#brief {
+  position: absolute;
+  min-height: 0;
+  border-radius: 12px;
+}
+#studio button:focus-visible {
+  outline: 2px solid #3475ff;
+}
+#fold {
+  top: 3%;
+  right: 3%;
+  width: 14%;
+  height: 14%;
+}
+#owner {
+  top: 3%;
+  right: 17%;
+  width: 30%;
+  height: 14%;
+}
+#run {
+  right: 7%;
+  bottom: 7%;
+  width: 20%;
+  height: 16%;
+}
+#brief {
+  left: 7%;
+  bottom: 7%;
+  width: 65%;
+  height: 16%;
+  font: 4.6cqw/1.2 monospace;
+  padding: 2.4cqw 1cqw;
+  border: none;
+  background: none;
+  resize: none;
+  user-select: text;
+  color: black;
+}
+#brief::placeholder {
+  color: #454650;
+}
+#progress {
+  position: absolute;
+  clip-path: inset(100%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+#studio.closed {
+  clip-path: circle(19%);
+}
+#studio.small {
+  cursor: pointer;
+}
+#studio.small #fold {
+  inset: 31%;
+  width: 38%;
+  height: 38%;
+}
+.small :is(#owner, #run, #brief) {
+  display: none;
+}
+#unlock {
+  margin-top: 20px;
+  display: grid;
+  gap: 6px;
+}
+#unlock input {
+  font: 16px monospace;
+  border: 1px solid #ccc;
+  padding: 12px;
+  border-radius: 8px;
+}
+#unlock p {
+  color: #ad3022;
+}
+#unlock button {
+  color: white;
+  background: black;
+  border-radius: 8px;
+  font-size: 16px;
+}
+#access code {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+}

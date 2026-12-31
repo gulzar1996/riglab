@@ -55,10 +55,12 @@ func viewer(host string, upstream *url.URL) http.Handler {
 		// Preserve the headset's Host for the WebSocket origin check.
 		p.Out.Host = p.In.Host
 		p.SetXForwarded()
-		p.Out.Header.Del("Authorization")
+		if p.In.Method != "POST" {
+			p.Out.Header.Del("Authorization")
+		}
 	}}
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /{$}", "GET /assets/", "GET /ws", "GET /health", "GET /api/rig", "GET /api/placement", "PUT /api/placement", "DELETE /api/placement"} {
+	for _, route := range []string{"GET /{$}", "GET /assets/", "GET /ws", "POST /api/tasks", "POST /api/owner/check", "GET /health", "GET /api/rig", "GET /api/placement", "PUT /api/placement", "DELETE /api/placement"} {
 		mux.Handle(route, proxy)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
