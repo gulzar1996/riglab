@@ -11,8 +11,10 @@ import (
 	"github.com/coder/websocket"
 )
 
+const riglabSprite = "https://test.sprites.app"
+
 func TestManagedAutoConnect(t *testing.T) {
-	t.Setenv("RIG_SPRITE_ORIGIN", "")
+	t.Setenv("RIG_SPRITE_ORIGIN", riglabSprite)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	_, subnet, _ := net.ParseCIDR("127.0.0.1/32")
@@ -64,6 +66,7 @@ func TestManagedAutoConnect(t *testing.T) {
 }
 
 func TestManagedInputRestrictions(t *testing.T) {
+	t.Setenv("RIG_SPRITE_ORIGIN", riglabSprite)
 	_, network, _ := net.ParseCIDR("192.168.1.0/24")
 	const host = "192.168.1.2:8443"
 	for _, tc := range []struct{ peer, origin, server string }{
@@ -82,6 +85,25 @@ func TestManagedInputRestrictions(t *testing.T) {
 		(&hub{}).managedInput(host, "192.168.1.3", network)(w, r)
 		if w.Code != http.StatusForbidden {
 			t.Errorf("%v returned %d", tc, w.Code)
+		}
+	}
+}
+
+func TestManagedNoSpriteConfigured(t *testing.T) {
+	t.Setenv("RIG_SPRITE_ORIGIN", "")
+	_, network, _ := net.ParseCIDR("192.168.1.0/24")
+	const host = "192.168.1.2:8443"
+	handler := (&hub{}).managedInput(host, "192.168.1.3", network)
+	for _, origin := range []string{"", riglabSprite} {
+		r := httptest.NewRequest("GET", "https://"+host+"/input", nil)
+		r.RemoteAddr = "192.168.1.3:3000"
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		handler(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("origin %q returned %d", origin, w.Code)
 		}
 	}
 }

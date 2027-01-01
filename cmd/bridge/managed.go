@@ -24,15 +24,13 @@ func (h *hub) disconnect() {
 	}
 }
 
-const riglabSprite = "https://byo-gaming-rig-carkv.sprites.app"
-
 func (h *hub) managedInput(host, headset string, network *net.IPNet) http.HandlerFunc {
-	sprite := env("RIG_SPRITE_ORIGIN", riglabSprite)
+	sprite := os.Getenv("RIG_SPRITE_ORIGIN")
 	return func(w http.ResponseWriter, r *http.Request) {
 		peer, _, _ := net.SplitHostPort(r.RemoteAddr)
 		origin := r.Header.Get("Origin")
 		if peer != headset || !network.Contains(net.ParseIP(peer)) || r.Host != host ||
-			(origin != "https://"+host && origin != sprite) {
+			(origin != "https://"+host && (sprite == "" || origin != sprite)) {
 			http.Error(w, "Forbidden", 403)
 			return
 		}

@@ -1,6 +1,26 @@
 # Riglab
 
-A mixed reality controller workbench for Quest Browser. Start with the Apex GT racing wheel in passthrough, move it with the white bar, then redesign the active control from the floating designer or an external script. The desktop preview also supports steering, orbit, zoom and repositioning. A Go bridge on your Mac sends Quest controls over local Wi-Fi to a Chrome extension. Desktop and mobile clients stay in the non-XR preview.
+**Build your own custom game controller by asking the agent. It'll design and place it live in mixed reality.**
+
+![Side-by-side Quest demos with a steering wheel for night driving, a helicopter flight stick and motorcycle handlebars](docs/controllers.gif)
+
+## Quick start
+
+From the repository root on macOS or Linux, run the following with Go 1.25+, Node 24 or 25, npm, Make and OpenSSL installed.
+
+```sh
+make dev
+```
+
+Open [localhost:8080](http://localhost:8080) and drag the wheel to steer. Drag the white bar to move it. You can try the desktop preview without a headset or Codex.
+
+To design a controller, install the Codex CLI, run `codex login` and [unlock Build Bot](#build-bot). Hold **BUILD**, say “Make me a flight stick with an orange trigger,” then release and confirm. Watch the design update in place.
+
+To play on Quest, follow the [Mac menu bar setup](#mac-menu-bar-app) or [terminal setup](#drive-a-chrome-game-on-macos).
+
+## From steering wheel to flight stick
+
+![A player asks for a helicopter game controller. Their personal agent on Fly.io shows live edits at 2× speed and saves the flight stick. Riglab maps the controls automatically, and the player flies at normal speed.](docs/agent-demo.gif)
 
 ## Controller library
 
@@ -19,13 +39,20 @@ open bin/Riglab.app
 
 You can move the app to Applications and launch it from Finder. This is a locally signed build for the build Mac’s architecture. It includes a copy of the saved model from data/current.json at build time (or the starter wheel on a clean checkout). Check that model before sharing a build. On first run it seeds a separate design in `~/Library/Application Support/Riglab/data`. Updates preserve the app's design. To unlock the designer, use `pbcopy < "$HOME/Library/Application Support/Riglab/data/owner-token"` and append the copied value to the app URL as `?token=YOUR_TOKEN`. Live generation requires the signed-in Codex CLI in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.
 
-1. Connect the Mac and Quest to the same trusted Wi-Fi. Allow local network access. Click the steering wheel in the menu bar. Open [Riglab on Sprite](https://byo-gaming-rig-carkv.sprites.app/) in Quest Browser and select **Open in VR**. If prompted, enter the 3–5 characters from **Mac code**. Verify the IP address and port against the menu. Quest Browser remembers the last working code for this site and tries it first on subsequent visits. The frontend, design, designer access and placement stay on the site you opened.
-2. On first use, select **Check connection** to open the Mac's health page separately. The app uses a self-signed certificate. Verify the Mac address before trusting it. Return to Riglab and select **Connect** to enter MR. If the Mac's IP changes, exit MR and connect with the new code. The bridge accepts the exact Sprite origin above (override with `RIG_SPRITE_ORIGIN` at app launch) and the Mac's own HTTPS origin. Opening the menu's full `/mac/` link directly still runs the bundled local frontend with its separate saved design.
+By default the bridge accepts only the Mac’s own HTTPS origin. To use your own Sprite, quit Riglab and launch the app from the repository root with the exact origin, without a trailing slash. Replace the example hostname and headset IP with yours. Omit `RIG_SPRITE_ORIGIN` for local use.
+
+```sh
+RIG_SPRITE_ORIGIN=https://your-host.sprites.app RIG_HEADSET_IP=192.168.1.42 \
+  bin/Riglab.app/Contents/MacOS/Riglab
+```
+
+1. Connect the Mac and Quest to the same trusted Wi-Fi. Allow local network access. Click the steering wheel in the Mac menu bar and open the full `/mac/` link in Quest Browser. Verify the address before accepting the self-signed certificate. Select **Open in VR**.
+2. If you configured a Sprite, you can instead open your Sprite URL and select **Open in VR**. Enter the **Mac code** from the menu if prompted. Verify the IP address and port, select **Check connection** to open the Mac's health page, then return and select **Connect**. Quest Browser remembers the last working code for this site. Each site keeps its own designs, designer access and placement.
 3. Once the bridge accepts the connection, Riglab opens in passthrough. **Quest input** shows **Connected** in the Mac menu. Choose **Disconnect Quest** to end that connection. The bridge accepts one headset on the local subnet at `RIG_HEADSET_IP` (default `192.168.178.252`). Reserve that address for the Quest or set the variable when launching the app. IP filtering does not authenticate a device, so use trusted Wi-Fi.
 4. Expand **Install Chrome Extension**. Open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose the folder revealed by **Show Extension Folder**. Reload the extension after an app update. Allow site access and refresh any games already open. Riglab connects automatically on future visits. The menu shows a connected extension when its background socket is open.
 5. **Quit Riglab** closes the app's servers and cancels any active generation. **Restart Server** starts a fresh session with the saved design.
 
-The app uses localhost port 8080 for the design server and 8787 for the extension. The dedicated bridge handles HTTPS and game input on Wi-Fi port 8443. Only viewer routes are proxied to the design server. Anyone with network access can view the rig. The separate terminal workflow below uses a different input port.
+The app uses localhost port 8080 for the design server and 8787 for the extension. The dedicated bridge handles HTTPS and game input on Wi-Fi port 8443. The bridge proxies viewer routes and owner-authenticated design actions to the local server. Anyone with network access can view the rig. The separate terminal workflow below uses a different input port.
 
 ## Local launch
 
@@ -171,3 +198,7 @@ make extension-test
 The Go race tests cover authentication, task serialization, drafts, reconnects, rollback, persistence and device isolation. Node tests cover motion, hand pinches and grip release. The Playwright test starts a temporary server, uses Chrome and IWER, and swaps in a captured flight-stick design without calling a live account. The Linux target produces bin/rig-linux. On real Quest hardware, check readable indicators, steering with both input modes, save/reopen in the same room and the 72 FPS target.
 
 The extension integration test uses a temporary Chrome for Testing profile, temporary localhost origins, simulated cross-origin frames and a temporary extension copy pointed at the test bridge. It checks manual Quest launch, Mac code entry without navigation, saved-code reconnection and manual entry from the Mac link, tab reloads, embedded games, steering, throttle, braking, remapping, pause, resume and disconnect through the Gamepad API. It also checks the web and MR WASD controls, key release, text field focus, tab isolation and switching back to analog controls.
+
+## License
+
+[MIT](LICENSE)
