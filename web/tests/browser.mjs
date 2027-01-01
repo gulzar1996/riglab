@@ -124,6 +124,9 @@ window.SpeechRecognition=class {
       compact.y + compact.height / 2,
     );
     assert.equal((await bar.boundingBox()).height, compact.height);
+    assert.ok(await p.locator("#library-picker").isVisible());
+    await p.keyboard.press("Escape");
+    assert.ok(await p.locator("#library-picker").isHidden());
   }
   const heading = await p.getByRole("heading", { level: 1 }).boundingBox();
   const description = await p.locator(".description").boundingBox();
@@ -518,6 +521,31 @@ window.SpeechRecognition=class {
   const select = async (page, name) =>
     page.getByRole("button", { name, exact: true }).click();
   assert.equal(await p.textContent("#library-title"), "Flight stick V1 / 1");
+  const publicWrites = [];
+  p.on("request", (r) => {
+    if (r.url() === base + "/api/controllers" && r.method() !== "GET")
+      publicWrites.push(r.method());
+  });
+  const catalog = async () =>
+    (await p.request.get(base + "/api/controllers")).json();
+  const before = await catalog();
+  await select(p, "Previous controller type");
+  await p.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex GT",
+  );
+  assert.equal(await peer.textContent("#name"), "Apex Flight");
+  await select(p, "Controller library");
+  assert.equal(await p.locator("#picker-list button").count(), 2);
+  await select(p, "Versions");
+  assert.equal(await p.locator("#picker-list button").count(), 1);
+  await select(p, "Controllers");
+  await select(p, "Apex Flight");
+  await p.waitForFunction(
+    () => document.querySelector("#name").textContent === "Apex Flight",
+  );
+  assert.deepEqual(await catalog(), before);
+  assert.deepEqual(publicWrites, []);
+  await unlock();
   await p.emulateMedia({ reducedMotion: "reduce" });
   await peer.evaluate(() => {
     const observer = new MutationObserver(() => {
@@ -541,15 +569,26 @@ window.SpeechRecognition=class {
       .locator("#kind")
       .evaluate((el) => getComputedStyle(el).opacity === "1"),
   );
-  const type = await peer.locator("#library").boundingBox();
-  await peer.mouse.move(type.x + type.width * 0.33, type.y + type.height / 2);
-  await peer.mouse.down();
-  await peer.mouse.move(type.x + type.width * 0.15, type.y + type.height / 2);
-  await peer.mouse.up();
+  assert.ok(
+    await peer
+      .getByRole("button", { name: "Next controller type" })
+      .isEnabled(),
+  );
+  const type = await p.locator("#library").boundingBox();
+  await p.mouse.move(type.x + type.width * 0.33, type.y + type.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(type.x + type.width * 0.15, type.y + type.height / 2);
+  await p.mouse.up();
   await peer.waitForFunction(
     () => document.querySelector("#name").textContent === "Apex Flight",
   );
+  await p.click("#owner");
   for (const page of [p, peer]) {
+    assert.ok(
+      await page
+        .getByRole("button", { name: "Next controller type" })
+        .isEnabled(),
+    );
     assert.equal(
       await page.getByRole("button", { name: "Delete controller" }).count(),
       0,
@@ -651,6 +690,18 @@ window.SpeechRecognition=class {
     assert.ok(key.height >= 44 && key.y + key.height <= height);
     assert.ok(Math.abs(key.x + key.width / 2 - width / 2) < 1);
     assert.ok(library.y + library.height <= key.y);
+    await phone
+      .getByRole("button", { name: "Version list", exact: true })
+      .tap();
+    const picker = await phone.locator("#library-picker").boundingBox();
+    assert.ok(
+      picker &&
+        picker.y >= 0 &&
+        picker.x >= 0 &&
+        picker.x + picker.width <= width,
+    );
+    assert.equal(await phone.locator("#picker-list button").count(), 2);
+    await phone.locator("#close-picker").tap();
     const vr = await phone.locator("#vr-preview").boundingBox();
     assert.ok(vr.y >= key.y + key.height && vr.y + vr.height <= height);
     assert.ok(await phone.locator("#vr-preview").isDisabled());

@@ -115,7 +115,9 @@ async function start() {
     lettering("Mac offline", "#ffb080", 6),
   );
   notice.visible = false;
-  const library = new Library(renderer, scene);
+  const library = new Library(renderer, scene, (revision, model) =>
+    apply({ revision, model, status: "idle", draft: 0 }),
+  );
   const sensitivity = createSensitivity(library);
   root.add(handle, notice, sensitivity.mesh);
   if (!quest)
@@ -131,8 +133,8 @@ async function start() {
     zoom = 1,
     span = 0.32;
   let drag: "move" | "steer" | "orbit" | undefined;
-  const designer = new Designer(scene, camera, (remove) =>
-    library.setDeleteAction(remove),
+  const designer = new Designer(scene, camera, (submit) =>
+    library.setControllerAction(submit),
   );
   if (token) void designer.unlock(token);
   const xr = new Controls(root, handle, xrRotate, sensitivity);

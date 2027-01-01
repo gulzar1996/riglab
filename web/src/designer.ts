@@ -1,4 +1,5 @@
 import { quest } from "./pad.ts";
+import type { ControllerAction } from "./library.ts";
 import * as T from "three";
 import { connectionLabels, makeBot, type Action } from "./panel-art.ts";
 import {
@@ -78,9 +79,7 @@ export class Designer {
   constructor(
     scene: T.Scene,
     private camera: T.PerspectiveCamera,
-    private accessChanged: (
-      remove?: (body: string) => Promise<Response>,
-    ) => void,
+    private accessChanged: (submit?: ControllerAction) => void,
   ) {
     this.bot.root.visible = !quest;
     scene.add(this.bot.root);
@@ -250,14 +249,14 @@ export class Designer {
 
     this.showAccess();
   }
-  private async deleteController(body: string) {
+  private async changeController(method: "POST" | "DELETE", body: string) {
     const token = this.token;
     if (!token) throw new Error("Owner access required");
     const response = await this.request(
       "/api/controllers",
       token,
       body,
-      "DELETE",
+      method,
     );
     if (response.status === 401 && this.token === token) {
       this.token = "";
@@ -267,7 +266,9 @@ export class Designer {
   }
   private invalidate() {
     this.accessChanged(
-      this.token ? (body) => this.deleteController(body) : undefined,
+      this.token
+        ? (method, body) => this.changeController(method, body)
+        : undefined,
     );
     if (!this.token) this.speech = this.browserSpeech;
     $("owner").setAttribute(

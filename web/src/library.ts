@@ -2,6 +2,10 @@ import * as T from "three";
 import { quest } from "./pad.ts";
 import { build, type Design } from "./model.ts";
 
+export type ControllerAction = (
+  method: "POST" | "DELETE",
+  body: string,
+) => Promise<Response>;
 export const labels = {
   stick: "Flight stick",
   arcade: "Arcade controller",
@@ -109,6 +113,9 @@ function thumbnail(
 export class Library {
   settings = false;
   private browsing = false;
+  private picker = document.getElementById("library-picker")!;
+  private list = document.getElementById("picker-list")!;
+  private mode?: "controllers" | "versions";
   private container = document.getElementById("library")!;
   private confirm = false;
   private sending = false;
@@ -125,18 +132,44 @@ export class Library {
   constructor(
     private renderer: T.WebGLRenderer,
     private scene: T.Scene,
+    private preview: (revision: number, model: Design) => void,
   ) {
     if (!quest) document.getElementById("monitor")!.before(this.panel);
+    document.getElementById("pick-controllers")!.onclick = () =>
+      this.openList("controllers");
+    document.getElementById("pick-versions")!.onclick = () =>
+      this.openList("versions");
+    document.getElementById("close-picker")!.onclick = () => this.openList();
+    document.addEventListener("pointerdown", (e) => {
+      if (this.mode && !this.container.contains(e.target as Node))
+        this.openList();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (this.mode && e.key === "Escape") this.openList();
+    });
     const close = () => {
+      this.mode = undefined;
       if (!quest) this.settings = false;
       this.browsing = false;
       this.redraw();
     };
     renderer.xr.addEventListener("sessionstart", close);
     renderer.xr.addEventListener("sessionend", close);
+    let swiped = false;
+    this.buttons.addEventListener(
+      "click",
+      (event) => {
+        if (swiped && event.detail) event.stopPropagation();
+      },
+      true,
+    );
     this.buttons.onpointerdown = (event) => {
+      swiped = false;
+      const label = (event.target as HTMLElement).getAttribute("aria-label");
       if (
-        event.target !== this.buttons ||
+        (event.target !== this.buttons &&
+          label !== "Controller library" &&
+          label !== "Version list") ||
         !event.isPrimary ||
         event.button !== 0
       )
@@ -146,21 +179,115 @@ export class Library {
       const previous = this.actions.find((a) => a.label === "Previous version");
       if (!previous || renderer.xr.isPresenting) return;
       const target = x < previous.x ? " controller type" : " version";
-      this.buttons.setPointerCapture(event.pointerId);
+      (event.target as HTMLElement).setPointerCapture(event.pointerId);
       this.buttons.onpointerup = (end) => {
         if (end.pointerId !== event.pointerId) return;
         this.buttons.onpointerup = null;
         const delta = end.clientX - event.clientX;
         if (Math.abs(delta) < 24) return;
+        swiped = true;
         const direction = delta < 0 ? "Next" : "Previous";
         const step = this.actions.find((a) => a.label === direction + target);
         if (step && !step.disabled) step.run();
       };
     };
   }
-  private remove?: (body: string) => Promise<Response>;
-  setDeleteAction(remove?: (body: string) => Promise<Response>) {
-    this.remove = remove;
+  private openList(mode?: "controllers" | "versions") {
+    const previous = this.mode;
+    this.mode = mode;
+    this.redraw();
+    if (mode) {
+      this.list
+        .querySelector<HTMLButtonElement>('[aria-current="true"]')
+        ?.focus({ preventScroll: true });
+    } else if (previous) {
+      const label =
+        previous === "versions" ? "Version list" : "Controller library";
+      this.buttons
+        .querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }
+  private drawList(state: Catalog, active: Entry) {
+    const versions = this.mode === "versions";
+    const rows = versions
+      ? active.versions
+          .map((id, i) => ({
+            id,
+            name: "Version " + (i + 1),
+            detail:
+              i === active.versions.length - 1
+                ? "Latest"
+                : i === 0
+                  ? "Original"
+                  : "",
+          }))
+          .reverse()
+      : state.controllers.map((c) => ({
+          id: c === active ? state.revision : c.versions.at(-1)!,
+          name: c.name,
+          detail:
+            c.versions.length +
+            " version" +
+            (c.versions.length === 1 ? "" : "s"),
+        }));
+    this.wanted = rows.map((r) => r.id);
+    const key = JSON.stringify([
+      this.mode,
+      state.generation,
+      state.revision,
+      this.busy,
+    ]);
+    if (this.list.dataset.key !== key) {
+      this.list.dataset.key = key;
+      document
+        .getElementById("pick-controllers")!
+        .setAttribute("aria-pressed", String(!versions));
+      document
+        .getElementById("pick-versions")!
+        .setAttribute("aria-pressed", String(versions));
+      this.list.setAttribute(
+        "aria-label",
+        versions ? active.name + " versions" : "All controllers",
+      );
+      this.list.replaceChildren(
+        ...rows.map(({ id, name, detail }) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.disabled = this.busy;
+          button.setAttribute("aria-label", name);
+          button.setAttribute("aria-current", String(id === state.revision));
+          const image = document.createElement("span"),
+            title = document.createElement("strong"),
+            meta = document.createElement("small");
+          title.textContent = name;
+          meta.textContent = detail;
+          button.append(image, title, meta);
+          button.onclick = () => {
+            this.openList();
+            if (id !== state.revision) void this.change(id);
+          };
+          return button;
+        }),
+      );
+      const current = this.list.querySelector<HTMLElement>(
+        '[aria-current="true"]',
+      );
+      if (current)
+        this.list.scrollTop =
+          current.offsetTop -
+          (this.list.clientHeight - current.offsetHeight) / 2;
+    }
+    rows.forEach(({ id }, i) => {
+      const image = this.images.get(id);
+      const slot = this.list.children[i].firstElementChild!;
+      if (image && image.parentElement !== slot) slot.replaceChildren(image);
+    });
+    void this.load();
+  }
+  private submit?: ControllerAction;
+  setControllerAction(submit?: ControllerAction) {
+    this.submit = submit;
     this.confirm = false;
     this.redraw();
   }
@@ -192,24 +319,33 @@ export class Library {
     if (this.state) this.update({ ...this.state, status: "offline" });
   }
   private async change(revision: number, confirm?: string) {
-    if (this.busy || (confirm && !this.remove)) return;
+    if (this.busy || !this.state || (confirm && !this.submit)) return;
+    this.mode = undefined;
     this.sending = true;
     this.confirm = false;
     this.error = "";
     this.redraw();
     try {
+      if (!this.submit) {
+        const state = this.state;
+        const response = await fetch("/api/controllers/" + revision, {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw Error();
+        const { model } = await response.json();
+        // An incoming shared selection takes precedence over a delayed preview.
+        if (this.state === state && !this.submit) {
+          this.update({ ...state, revision });
+          this.preview(revision, model);
+        }
+        return;
+      }
       const body = JSON.stringify({
         revision,
         generation: this.state!.generation,
         confirm,
       });
-      const response = confirm
-        ? await this.remove!(body)
-        : await fetch("/api/controllers", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body,
-          });
+      const response = await this.submit(confirm ? "DELETE" : "POST", body);
       if (!response.ok)
         this.error =
           response.status === 409
@@ -298,8 +434,16 @@ export class Library {
         c.versions.includes(state.revision),
       );
     const toolbar = !this.settings && !this.confirm;
+    if (!toolbar || xr || !active) this.mode = undefined;
+    this.picker.hidden = !this.mode;
     this.container.classList.toggle("compact", toolbar && !this.browsing);
     this.wanted = [];
+    if (this.mode && state && active) this.drawList(state, active);
+    else if (this.list.childElementCount) {
+      this.list.replaceChildren();
+      delete this.list.dataset.key;
+      this.images.clear();
+    }
     const text = (
       label: string,
       x: number,
@@ -371,7 +515,7 @@ export class Library {
       ctx.roundRect(0, top, 360, 140 - top, 12);
       ctx.fill();
     }
-    if (this.confirm && this.remove && active) {
+    if (this.confirm && this.submit && active) {
       const question = "Delete " + active.name + "?";
       const detail =
         active.versions.length === 1
@@ -411,7 +555,7 @@ export class Library {
           i = versions.indexOf(state?.revision ?? 0);
         const step = (d: number) =>
           this.change(versions[(i + d + versions.length) % versions.length]);
-        const canDelete = !!this.remove && active && !active.protected;
+        const canDelete = !!this.submit && active && !active.protected;
         const arrow = !xr && (showSettings || canDelete) ? 32 : 42;
         const right = showSettings ? 306 : 358;
         const nextX = right - (canDelete ? 44 : 0) - arrow;
@@ -469,10 +613,7 @@ export class Library {
             },
             this.busy,
           );
-        const title =
-          this.error ||
-          (active && (xr ? active.name : labels[active.type])) ||
-          "Controllers";
+        const title = this.error || active?.name || "Controllers";
 
         const subtitle =
           state?.status === "offline"
@@ -480,19 +621,36 @@ export class Library {
             : this.busy
               ? "Updating…"
               : "V" + (i + 1) + " / " + versions.length;
-        if (xr)
+        if (xr || active)
           action(
             "Controller library",
             nameX,
             5,
-            nextX - nameX,
+            xr ? nextX - nameX : nameEnd - nameX,
             43,
             () => {
+              if (!xr)
+                return this.openList(
+                  this.mode === "controllers" ? undefined : "controllers",
+                );
               this.browsing = !this.browsing;
               this.redraw();
             },
             !active,
-            this.browsing,
+            xr ? this.browsing : this.mode === "controllers",
+            "",
+          );
+        if (!xr && active)
+          action(
+            "Version list",
+            nextX - 64,
+            5,
+            64,
+            43,
+            () =>
+              this.openList(this.mode === "versions" ? undefined : "versions"),
+            false,
+            this.mode === "versions",
             "",
           );
         ctx.save();
@@ -504,21 +662,36 @@ export class Library {
         // Canvas maxWidth squeezes glyphs horizontally. Fit the title uniformly.
         const fit = Math.min(
           1,
-          (nameEnd - nameX - 4) / ctx.measureText(title).width,
+          (nameEnd - nameX - (xr ? 4 : 20)) / ctx.measureText(title).width,
         );
         ctx.save();
-        ctx.translate((nameX + nameEnd) / 2, 27);
+        ctx.translate((nameX + nameEnd) / 2 - (xr ? 0 : 7), 27);
         ctx.scale(fit, fit);
         ctx.fillText(title, 0, 0);
         ctx.restore();
-        ctx.fillText(subtitle, nextX - 32, 27, 62);
+        ctx.fillText(subtitle, nextX - (xr ? 32 : 39), 27, xr ? 62 : 48);
+        if (!xr && active) {
+          ctx.strokeStyle = "#555";
+          ctx.lineWidth = 1.5;
+          for (const [x, open] of [
+            [nameEnd - 10, this.mode === "controllers"],
+            [nextX - 8, this.mode === "versions"],
+          ] as const) {
+            const dy = open ? 2 : -2;
+            ctx.beginPath();
+            ctx.moveTo(x - 4, 27 + dy);
+            ctx.lineTo(x, 27 - dy);
+            ctx.lineTo(x + 4, 27 + dy);
+            ctx.stroke();
+          }
+        }
         ctx.fillStyle = "#dedede";
         ctx.fillRect(xr ? nameEnd : prevX, 17, 0.8, 18);
         if (showSettings || canDelete)
           ctx.fillRect(nextX + arrow + 1, 17, 0.8, 18);
         ctx.restore();
         document.getElementById("library-title")!.textContent =
-          title + " " + subtitle;
+          (active ? labels[active.type] : title) + " " + subtitle;
         if (this.browsing) {
           const all = state?.controllers ?? [],
             pages = Math.ceil(all.length / 4);

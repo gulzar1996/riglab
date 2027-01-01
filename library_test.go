@@ -36,14 +36,14 @@ func TestControllerLibrary(t *testing.T) {
 	}
 	change := func(method string, n, g int, name string, status int) {
 		t.Helper()
-		token := ""
-		if method == "DELETE" {
-			token = "owner"
-		}
-		call(t, h, method, path, fmt.Sprintf(`{"revision":%d,"generation":%d,"confirm":%q}`, n, g, name), token, nil, status)
+		call(t, h, method, path, fmt.Sprintf(`{"revision":%d,"generation":%d,"confirm":%q}`, n, g, name), "owner", nil, status)
 	}
 	change("DELETE", 5, 0, "Apex GT", 403)
+	for _, token := range []string{"", "wrong"} {
+		call(t, h, "POST", path, `{"revision":2,"generation":0}`, token, nil, 401)
+	}
 	change("POST", 2, 0, "", 204)
+	change("POST", 3, 0, "", 409)
 	change("DELETE", 2, 1, "", 409)
 	change("POST", 3, 1, "", 204)
 	change("DELETE", 2, 1, "Maze Arcade", 409)
@@ -88,7 +88,7 @@ func TestLibraryBusyAndMissingRevision(t *testing.T) {
 	s.active = true
 	s.mu.Unlock()
 	const request = `{"revision":1,"generation":1}`
-	call(t, h, "POST", "/api/controllers", request, "", nil, 409)
+	call(t, h, "POST", "/api/controllers", request, "owner", nil, 409)
 	call(t, h, "DELETE", "/api/controllers", request, "owner", nil, 409)
 	s.mu.Lock()
 	s.active = false
@@ -96,7 +96,7 @@ func TestLibraryBusyAndMissingRevision(t *testing.T) {
 	if err := os.Remove(s.path("revisions", "00000001.json")); err != nil {
 		t.Fatal(err)
 	}
-	call(t, h, "POST", "/api/controllers", request, "", nil, 500)
+	call(t, h, "POST", "/api/controllers", request, "owner", nil, 500)
 	if s.library.Generation != 1 || s.published.Revision != 1 {
 		t.Fatal("failed selection changed state")
 	}
