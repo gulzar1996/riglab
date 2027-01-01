@@ -4,6 +4,10 @@ Riglab presents one shared model on a passthrough Quest scene. Each browser owns
 
 ## Design requests
 
+Treat local and Sprite design libraries as append-only. Create a new design with a distinct name or add a new version under the existing name. Never delete, archive, hide, overwrite or reuse a saved revision, even with owner access. Editing an older version must preserve every later version.
+
+To restore a design, inspect GET /api/controllers and select the saved revision with POST /api/controllers using the current generation. Verify the selection and confirm the library still lists every previous version. Never replace the library or reseed it to restore a design.
+
 Use the task API described in README.md for live edits. Send the owner's brief as JSON through stdin or a proper JSON encoder. Never echo the bearer token. A prompt should only change model data. For a permanent change to the starter wheel, edit models/default.json and validate it with bin/rig -validate models/default.json. The server seeds a new data directory once. Do not delete saved designs to replace the seed.
 
 The worker copies models/AGENTS.md and models/rig.schema.json to a disposable workspace with the current design. Follow that guide for units, art direction, supported geometry and draft/final output. Keep schema, Go semantic checks, renderer and fixture tests aligned. Give new designs the existing movable origin. Never generate JS modules, shaders, remote asset references or HTML through prompts.
