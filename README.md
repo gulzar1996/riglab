@@ -4,6 +4,8 @@
 
 ![Side-by-side Quest demos with a steering wheel for night driving, a helicopter flight stick and motorcycle handlebars](docs/controllers.gif)
 
+![A player asks for a helicopter game controller. Their personal agent on Fly.io shows live edits at 2× speed and saves the flight stick. Riglab maps the controls automatically, and the player flies at normal speed.](docs/agent-demo.gif)
+
 ## Quick start
 
 From the repository root on macOS or Linux, run the following with Go 1.25+, Node 24 or 25, npm, Make and OpenSSL installed.
@@ -18,9 +20,6 @@ To design a controller, install the Codex CLI, run `codex login` and [unlock Bui
 
 To play on Quest, follow the [Mac menu bar setup](#mac-menu-bar-app) or [terminal setup](#drive-a-chrome-game-on-macos).
 
-## From steering wheel to flight stick
-
-![A player asks for a helicopter game controller. Their personal agent on Fly.io shows live edits at 2× speed and saves the flight stick. Riglab maps the controls automatically, and the player flies at normal speed.](docs/agent-demo.gif)
 
 ## Controller library
 
