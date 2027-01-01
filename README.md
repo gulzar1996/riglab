@@ -1,6 +1,6 @@
 # Riglab
 
-**Build your own custom game controller by asking the agent. It'll design and place it live in mixed reality.**
+**Build your own custom game controller by asking the agent. It'll design and place it live in VR.**
 
 ![Side-by-side Quest demos with a steering wheel for night driving, a helicopter flight stick and motorcycle handlebars](docs/controllers.gif)
 
@@ -14,9 +14,9 @@ From the repository root on macOS or Linux, run the following with Go 1.25+, Nod
 make dev
 ```
 
-Open [localhost:8080](http://localhost:8080) and drag the wheel to steer. Drag the white bar to move it. You can try the desktop preview without a headset or Codex.
+Open [localhost:8080](http://localhost:8080) and drag the wheel to steer. Drag the white bar to move it. You can try the desktop preview without a headset or a coding agent.
 
-To design a controller, install the Codex CLI, run `codex login` and [unlock Build Bot](docs/guide.md#build-bot). Hold **BUILD**, say “Make me a flight stick with an orange trigger,” then release and confirm. Watch the design update in place.
+You can use any coding agent to create [controller models](models/AGENTS.md). For live design, [set up the built-in agent integration](docs/guide.md#local-launch) and [unlock Build Bot](docs/guide.md#build-bot). Hold **BUILD**, say “Make me a flight stick with an orange trigger,” then release and confirm. Watch the design update in place.
 
 To play on Quest, follow the [Mac menu bar setup](docs/guide.md#mac-menu-bar-app) or [terminal setup](docs/guide.md#drive-a-chrome-game-on-macos).
 
