@@ -22,6 +22,12 @@ To play on Quest, follow the [Mac menu bar setup](docs/guide.md#mac-menu-bar-app
 
 See the [Riglab guide](docs/guide.md) for the controller library, setup, [live design API](docs/guide.md#live-design-api), deployment and testing.
 
+## Deploy to Fly.io Sprites 2
+
+1. Sign in with `fly auth login`, then run `make sprite-setup` to create a billable Sprite. Follow the device sign-in prompt.
+2. In the Fly dashboard, grant the Sprite access to the [Deepgram connector](https://fly.io/sprites/ecosystem/) for voice prompts. Keep the API key in the connector.
+3. Run `make sprite-deploy` and open the public URL it prints. See the [deployment guide](docs/guide.md#deploy-later-on-flyio-sprites-2) to unlock Build Bot.
+
 ## License
 
 [MIT](LICENSE)
